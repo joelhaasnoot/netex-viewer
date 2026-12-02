@@ -46,7 +46,7 @@ Files you put in `input/` show up as sample buttons (the list is in `js/app.js`,
 - **Calendar**:
   - A journey runs on a day when one of its AvailabilityConditions (IsAvailable true) has a `1` for that day in `ValidDayBits`, counted from FromDate.
   - Without validityConditions, its DayTypes decide. Each DayType contributes its DayTypeAssignments (dates, UicOperatingPeriods or OperatingDays); a DayType without assignments uses its DaysOfWeek over the frame validity.
-- **Stops**: ScheduledStopPoint, TimingPoint, StopArea and PassengerStopAssignment. StopPlace and Quay come from a stop places export (CHB/DOVA). Load it together with the timetable to resolve QuayRefs.
+- **Stops**: ScheduledStopPoint, TimingPoint, StopArea and PassengerStopAssignment. StopPlace and Quay come from a stop places file: use the NeTEx export of the CHB that DOVA publishes (`NeTEx_DOVA_epiap_*.xml.gz`). Load it together with the timetable to resolve QuayRefs, or on its own to browse stop places. The CHB's own `ExportCHB_*.xml` and `PassengerStopAssignmentExportCHB_*.xml` are not NeTEx and are not read.
 - **Coordinates**: RD (EPSG:28992) is converted to WGS84. WGS84 positions are also accepted.
 
 ## Views

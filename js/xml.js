@@ -475,7 +475,34 @@
     ];
   };
 
-  const yieldUI = () => new Promise((r) => setTimeout(r, 0));
+  // Let the page repaint between chunks. setTimeout is throttled to ~1 s in background tabs, so use a
+  // MessageChannel task instead, and do not yield at all while the page is hidden.
+  const channel = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
+  const waiting = [];
+  if (channel) {
+    channel.port1.onmessage = () => {
+      const r = waiting.shift();
+      if (r) {
+        r();
+      }
+    };
+    // In Node an open port keeps the process alive.
+    if (channel.port1.unref) {
+      channel.port1.unref();
+    }
+  }
+  const yieldUI = () => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      return Promise.resolve();
+    }
+    if (!channel) {
+      return new Promise((r) => setTimeout(r, 0));
+    }
+    return new Promise((r) => {
+      waiting.push(r);
+      channel.port2.postMessage(0);
+    });
+  };
 
   // Stream one document through a handler. onProgress(compressedBytesRead, xmlBytes) is called periodically.
   NX.scanDoc = async function (doc, handler, opts) {

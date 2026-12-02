@@ -864,6 +864,10 @@
     if (!isFinite(d0)) {
       d0 = d1 = Math.floor(Date.now() / 86400000);
     }
+    // Open-ended validity (a FromDate without ToDate, as in stop place exports).
+    if (!isFinite(d1) || d1 < d0) {
+      d1 = d0;
+    }
     if (d1 - d0 > 1500) {
       d1 = d0 + 1500;
       m.clipped = true;

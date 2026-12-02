@@ -24,6 +24,17 @@
   };
   const modeLabel = (t) => (MODES[t] || {}).label || t || 'Unknown';
 
+  // Leaflet's canvas renderer can redraw after its map was removed (quick navigation); skip that.
+  if (window.L && L.Canvas) {
+    const redraw = L.Canvas.prototype._redraw;
+    L.Canvas.prototype._redraw = function () {
+      if (!this._ctx || !this._map) {
+        return;
+      }
+      redraw.call(this);
+    };
+  }
+
   const state = {
     m: null,
     sources: [],
@@ -357,6 +368,10 @@
     $('#view').hidden = false;
     $('#nav').hidden = false;
     $('#topbar-right').hidden = false;
+    // Stop places only (e.g. the CHB/epiap export): no timetable tabs or date.
+    const tt = m.nJ > 0;
+    $$('[data-nav="lines"], [data-nav="calendar"]').forEach((a) => (a.hidden = !tt));
+    $('.date-pick').hidden = !tt;
     const di = $('#date');
     di.value = state.date;
     di.min = NX.dayIso(m.first);
