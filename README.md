@@ -30,6 +30,19 @@ Measured in Chrome on an M-series Mac:
 
 Finding one element's raw XML again takes 1–2 s; searching all elements of one type takes about 4 s.
 
+## Loading from NDOV Loket
+
+The landing page lists the folders of https://data.ndovloket.nl/netex/.
+
+- **Picking files:** pick a folder, tick one or more files and press Load. Files are grouped by carrier and show the newest version; older versions are behind a checkbox.
+- **Stop places:** the latest CHB (EPIAP) stop places file is added unless you untick it.
+- **Downloading:** the files are downloaded into memory and then read in the same way as dropped files.
+- **Shareable links:** the address then carries `?src=<url>,<url>`, so the view can be shared or reloaded. `?src=` takes any URL the browser may fetch.
+
+The browser can only read the listing and the files if data.ndovloket.nl sends a CORS header (`Access-Control-Allow-Origin: *`). Without it the picker says so and links to the folder, so you can download a file and drop it.
+
+To try the picker locally against a CORS proxy, add `?ndovbase=http://127.0.0.1:8419/netex/`. This works only on localhost.
+
 ## Running locally
 
 Serve the folder and open http://localhost:8418:
