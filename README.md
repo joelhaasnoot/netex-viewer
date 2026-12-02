@@ -22,7 +22,7 @@ Measured in Chrome on an M-series Mac:
 
 | File | Gzipped | XML | Load | Heap after load |
 |---|---|---|---|---|
-| ARR NL timetable + DOVA stop places | 16.7 + 3.3 MB | 634 + 88 MB | 9.1 s | ~200 MB |
+| ARR NL timetable + CHB (EPIAP) stop places | 16.7 + 3.3 MB | 634 + 88 MB | 9.1 s | ~200 MB |
 | WSF ferry | 54 kB | 54 kB | < 0.1 s | — |
 
 Finding one element's raw XML again takes 1–2 s; searching all elements of one type takes about 4 s.
@@ -46,7 +46,7 @@ Files you put in `input/` show up as sample buttons (the list is in `js/app.js`,
 - **Calendar**:
   - A journey runs on a day when one of its AvailabilityConditions (IsAvailable true) has a `1` for that day in `ValidDayBits`, counted from FromDate.
   - Without validityConditions, its DayTypes decide. Each DayType contributes its DayTypeAssignments (dates, UicOperatingPeriods or OperatingDays); a DayType without assignments uses its DaysOfWeek over the frame validity.
-- **Stops**: ScheduledStopPoint, TimingPoint, StopArea and PassengerStopAssignment. StopPlace and Quay come from a stop places file: use the NeTEx export of the CHB that DOVA publishes (`NeTEx_DOVA_epiap_*.xml.gz`). Load it together with the timetable to resolve QuayRefs, or on its own to browse stop places. The CHB's own `ExportCHB_*.xml` and `PassengerStopAssignmentExportCHB_*.xml` are not NeTEx and are not read.
+- **Stops**: ScheduledStopPoint, TimingPoint, StopArea and PassengerStopAssignment. StopPlace and Quay come from the CHB (EPIAP) export: the NeTEx export of the CHB that DOVA publishes (`NeTEx_DOVA_epiap_*.xml.gz`). Load it together with the timetable to resolve QuayRefs, or on its own to browse stop places. The CHB's own `ExportCHB_*.xml` and `PassengerStopAssignmentExportCHB_*.xml` are not NeTEx and are not read.
 - **Coordinates**: RD (EPSG:28992) is converted to WGS84. WGS84 positions are also accepted.
 
 ## Views

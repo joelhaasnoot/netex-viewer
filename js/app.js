@@ -368,7 +368,7 @@
     $('#view').hidden = false;
     $('#nav').hidden = false;
     $('#topbar-right').hidden = false;
-    // Stop places only (e.g. the CHB/epiap export): no timetable tabs or date.
+    // Stop places only (e.g. the CHB (EPIAP) export): no timetable tabs or date.
     const tt = m.nJ > 0;
     $$('[data-nav="lines"], [data-nav="calendar"]').forEach((a) => (a.hidden = !tt));
     $('.date-pick').hidden = !tt;

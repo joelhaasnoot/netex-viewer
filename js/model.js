@@ -1326,7 +1326,7 @@
       }
     });
     if (m.quays.size && m.psa.size) {
-      collect('info', 'Quays referenced by PassengerStopAssignments but not in the loaded stop places file', (push) => {
+      collect('info', 'Quays referenced by PassengerStopAssignments but not in the loaded CHB (EPIAP) stop places file', (push) => {
         for (const [ssp, a] of m.psa) {
           if (a.quay && !m.quays.has(a.quay)) {
             push(ssp + ' → ' + a.quay);
@@ -1334,7 +1334,7 @@
         }
       });
     } else if (m.psa.size) {
-      add('info', 'Quays are referenced but no stop places file (StopPlace/Quay) is loaded. Add the CHB/DOVA export to resolve them.', [], 1);
+      add('info', 'Quays are referenced but no stop places file is loaded. Add the CHB (EPIAP) export (NeTEx_DOVA_epiap_*.xml.gz) to resolve them.', [], 1);
     }
     if (m.clipped) {
       add('info', 'The calendar spans more than 1500 days; only the first 1500 are used.', [], 1);

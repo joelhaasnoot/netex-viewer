@@ -38,7 +38,7 @@
       <label class="drop" id="drop">
         <input type="file" id="file" multiple accept=".xml,.gz,.zip">
         <strong>Drop NeTEx files here</strong>
-        <span>or click to choose. Accepts <code>.xml</code>, <code>.xml.gz</code> and <code>.zip</code>. Drop a timetable together with a stop places export (CHB/DOVA) to resolve quays.</span>
+        <span>or click to choose. Accepts <code>.xml</code>, <code>.xml.gz</code> and <code>.zip</code>. Drop a timetable together with the CHB (EPIAP) stop places export to resolve quays.</span>
       </label>
       <div class="samples" id="samples" hidden>
         <h2>Samples in <code>input/</code></h2>
@@ -49,7 +49,7 @@
         <ul>
           <li><strong>Timetables</strong>: Line, Route, ServiceJourneyPattern, TimeDemandType, ServiceJourney, DeadRun and Block. Passing times are derived from run and wait times, or taken from <code>passingTimes</code> when present.</li>
           <li><strong>Calendar</strong>: AvailabilityCondition with ValidDayBits, and DayType with DayTypeAssignment or UicOperatingPeriod.</li>
-          <li><strong>Stops</strong>: ScheduledStopPoint, StopArea and PassengerStopAssignment, plus StopPlace and Quay from a stop places file.</li>
+          <li><strong>Stops</strong>: ScheduledStopPoint, StopArea and PassengerStopAssignment, plus StopPlace and Quay from the CHB (EPIAP) export (<code>NeTEx_DOVA_epiap_*.xml.gz</code>).</li>
           <li><strong>Any element</strong> can be looked up in the raw XML; the file is streamed again to find it.</li>
         </ul>
       </div>
