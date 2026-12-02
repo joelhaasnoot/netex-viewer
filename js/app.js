@@ -1198,7 +1198,7 @@
             <dl class="kv">
               <dt>Id</dt><dd class="mono small">${esc(s.id)}</dd>
               ${area ? `<dt>Stop area</dt><dd>${esc(area.name)} <span class="muted mono">${esc(area.code)}</span>${area.town ? ' · ' + esc(area.town) : ''}</dd>` : ''}
-              ${psa ? `<dt>Quay</dt><dd class="mono small">${quay ? `<a href="#/stopplace/${enc(quay.stopPlace)}">${esc(psa.quay)}</a>` : esc(psa.quay) + ' <span class="muted">(not in loaded stop places)</span>'}</dd>` : ''}
+              ${psa ? `<dt>Quay</dt><dd class="mono small">${quay ? `<a href="#/stopplace/${enc(quay.stopPlace)}">${esc(psa.quay)}</a>` : esc(psa.quay) + (m.quays.size ? ' <span class="muted">(not in the loaded CHB (EPIAP) file)</span>' : ' <span class="muted">(no stop places loaded: add the CHB (EPIAP) export, <code>NeTEx_DOVA_epiap_*.xml.gz</code>)</span>')}</dd>` : ''}
               ${sp ? `<dt>Stop place</dt><dd><a href="#/stopplace/${enc(sp.id)}">${esc(sp.name)}</a> <span class="muted">${esc(quay.type)}</span></dd>` : ''}
               ${zones.length ? `<dt>Tariff zones</dt><dd class="mono small">${zones.map((z) => esc(shortId(z))).join(', ')}</dd>` : ''}
               <dt>Coordinates</dt><dd class="mono small">${isFinite(s.lat) ? s.lat.toFixed(6) + ', ' + s.lon.toFixed(6) : '<span class="tag warn">none</span>'}</dd>
