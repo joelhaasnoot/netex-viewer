@@ -397,7 +397,8 @@
             kind: n.n === 'DeadRunJourneyPattern' ? 'dead' : 'service',
             name: txt(n, 'Name'),
             route: ref(n, 'RouteRef'),
-            line: ref(n, 'LineRef'),
+            // EPIP (e.g. Italy) puts the line in a RouteView instead of a Route.
+            line: ref(n, 'LineRef') || ref(n, 'RouteView/LineRef') || ref(n, 'RouteView/FlexibleLineRef'),
             dir: txt(n, 'DirectionType'),
             dest: ref(n, 'DestinationDisplayRef'),
             pts,
@@ -478,7 +479,7 @@
             desc: txt(n, 'Description'),
             mode: txt(n, 'TransportMode'),
             sub: (path(n, 'TransportSubmode') && path(n, 'TransportSubmode').c && path(n, 'TransportSubmode').c[0].t.trim()) || '',
-            op: ref(n, 'OperatorRef'),
+            op: ref(n, 'OperatorRef') || ref(n, 'additionalOperators/OperatorRef'),
             auth: ref(n, 'AuthorityRef'),
             network: ref(n, 'RepresentedByGroupRef') || ref(n, 'NetworkRef'),
             color: pres ? txt(pres, 'Colour') : '',
@@ -1302,7 +1303,7 @@
         }
       }
     });
-    collect('warn', 'Journeys not listed under a line (no LineRef, and no Route with a LineRef)', (push) => {
+    collect('warn', 'Journeys not listed under a line (no LineRef, and no Route or RouteView with a LineRef)', (push) => {
       for (let i = 0; i < J.id.length; i++) {
         if (!J.kind[i] && !m.lines.has(J.lineId[i])) {
           push(J.id[i] + (J.lineId[i] ? ' → ' + J.lineId[i] : ''));

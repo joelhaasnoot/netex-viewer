@@ -35,7 +35,7 @@ Serve the folder and open http://localhost:8418:
 python3 -m http.server 8418
 ```
 
-Files you put in `input/` show up as sample buttons (the list is in `js/app.js`, `SAMPLES`). `?src=input/a.xml.gz,input/b.xml.gz` loads files straight away. The `input/` folder is not part of the repository.
+Files you put in `input/` show up as sample buttons, read from the folder listing (or the `SAMPLES` list in `js/app.js` when the server gives no listing). `?src=input/a.xml.gz,input/b.xml.gz` loads files straight away. The `input/` folder is not part of the repository.
 
 ## What it reads
 
@@ -47,6 +47,7 @@ Files you put in `input/` show up as sample buttons (the list is in `js/app.js`,
   - A journey runs on a day when one of its AvailabilityConditions (IsAvailable true) has a `1` for that day in `ValidDayBits`, counted from FromDate.
   - Without validityConditions, its DayTypes decide. Each DayType contributes its DayTypeAssignments (dates, UicOperatingPeriods or OperatingDays); a DayType without assignments uses its DaysOfWeek over the frame validity.
 - **Stops**: ScheduledStopPoint, TimingPoint, StopArea and PassengerStopAssignment. StopPlace and Quay come from the CHB (EPIAP) export: the NeTEx export of the CHB that DOVA publishes (`NeTEx_DOVA_epiap_*.xml.gz`). Load it together with the timetable to resolve QuayRefs, or on its own to browse stop places. The CHB's own `ExportCHB_*.xml` and `PassengerStopAssignmentExportCHB_*.xml` are not NeTEx and are not read.
+- **Other profiles**: EPIP files, such as the Italian Trenitalia and FlixBus exports, also load. In these files the journey pattern names its line in a `RouteView`, and a line's operator may be under `additionalOperators`.
 - **Coordinates**: RD (EPSG:28992) is converted to WGS84. WGS84 positions are also accepted.
 
 ## Views

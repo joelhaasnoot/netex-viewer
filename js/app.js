@@ -420,8 +420,7 @@
 
     const local = /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(location.hostname);
     if (local) {
-      Promise.all(SAMPLES.map((s) => fetch(s, { method: 'HEAD' }).then((r) => (r.ok ? s : null)).catch(() => null))).then((found) => {
-        const ok = found.filter(Boolean);
+      findSamples().then((ok) => {
         if (!ok.length) {
           return;
         }
@@ -435,6 +434,29 @@
     if (src) {
       loadUrls(src.split(','));
     }
+  }
+
+  // Files in input/: read the folder listing (python's http.server makes one), else try the SAMPLES list.
+  async function findSamples() {
+    try {
+      const res = await fetch('input/');
+      if (res.ok && /html/.test(res.headers.get('content-type') || '')) {
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const names = [...doc.querySelectorAll('a[href]')]
+          .map((a) => decodeURIComponent(a.getAttribute('href')))
+          .filter((h) => !h.includes('/') && /\.(xml|xml\.gz|gz|zip)$/i.test(h))
+          // The CHB's own exports are not NeTEx.
+          .filter((h) => !/ExportCHB/i.test(h))
+          .sort();
+        if (names.length) {
+          return names.map((h) => 'input/' + h);
+        }
+      }
+    } catch (e) {
+      // No listing; fall back to the fixed list.
+    }
+    const found = await Promise.all(SAMPLES.map((s) => fetch(s, { method: 'HEAD' }).then((r) => (r.ok ? s : null)).catch(() => null)));
+    return found.filter(Boolean);
   }
 
   function loadUrls(urls) {
