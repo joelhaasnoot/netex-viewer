@@ -866,6 +866,7 @@
     }
     if (d1 - d0 > 1500) {
       d1 = d0 + 1500;
+      m.clipped = true;
     }
     m.d0 = d0;
     m.d1 = d1;
@@ -946,20 +947,6 @@
               }
             }
           }
-        }
-        if (cal.dts.length) {
-          // NeTEx-NL ServiceJourney rule B: the days from dayTypes must equal those from validityConditions.
-          const lists = cal.dts.map(daysOfDayType);
-          const union = new Uint8Array(len);
-          const inter = new Uint8Array(len).fill(1);
-          for (const l of lists) {
-            for (let k = 0; k < len; k++) {
-              union[k] |= l[k];
-              inter[k] &= l[k];
-            }
-          }
-          cal.dtUnion = union;
-          cal.dtInter = inter;
         }
       } else if (cal.dts.length) {
         cal.source = 'daytype';
@@ -1213,19 +1200,19 @@
     return out;
   };
 
-  // ---------- checks ----------
-  // Based on the NeTEx-NL (BISON) profile business rules and referential integrity.
+  // ---------- reading issues ----------
+  // Only problems that change what the viewer can show (no profile or schematron validation).
 
   function buildIssues(m, c) {
     const issues = [];
     const J = m.J;
-    function add(severity, title, examples, count, rule) {
+    function add(severity, title, examples, count) {
       if (!count) {
         return;
       }
-      issues.push({ severity, title, examples: examples.slice(0, 12), count, rule: rule || '' });
+      issues.push({ severity, title, examples: examples.slice(0, 12), count });
     }
-    function collect(severity, title, rule, fn) {
+    function collect(severity, title, fn) {
       const ex = [];
       let count = 0;
       fn((s) => {
@@ -1234,38 +1221,50 @@
           ex.push(s);
         }
       });
-      add(severity, title, ex, count, rule);
+      add(severity, title, ex, count);
     }
 
-    const hasTimetable = J.id.length > 0;
-    if (!hasTimetable && !m.stopPlaces.size) {
+    if (!J.id.length && !m.stopPlaces.size) {
       add('warn', 'No ServiceJourneys or StopPlaces found. Is this a NeTEx PublicationDelivery?', [], 1);
     }
-    add('error', 'Duplicate ids (same element type)', c.dupIds, c.dupIds.length);
+    add('warn', 'Ids defined more than once for the same element type; the last definition is used', c.dupIds, c.dupIds.length);
 
-    // Journeys.
-    collect('error', 'Journeys referring to a journey pattern that does not exist', 'ref', (push) => {
+    collect('error', 'Journeys whose journey pattern is not in the files (no passing times shown)', (push) => {
       for (let i = 0; i < J.id.length; i++) {
         if (!m.patterns.has(J.pat[i]) && !J.pt[i]) {
           push(J.id[i] + ' → ' + (J.pat[i] || '(none)'));
         }
       }
     });
-    collect('error', 'Journeys referring to a TimeDemandType that does not exist', 'ref', (push) => {
+    collect('error', 'Journeys whose TimeDemandType is not in the files (no passing times shown)', (push) => {
       for (let i = 0; i < J.id.length; i++) {
         if (!J.pt[i] && J.tdt[i] && !m.tdts.has(J.tdt[i])) {
           push(J.id[i] + ' → ' + J.tdt[i]);
         }
       }
     });
-    collect('error', 'Journeys without passing times (no TimeDemandTypeRef and no passingTimes)', 'ref', (push) => {
+    collect('error', 'Journeys without a TimeDemandTypeRef or passingTimes (no passing times shown)', (push) => {
       for (let i = 0; i < J.id.length; i++) {
         if (!J.pt[i] && !J.tdt[i]) {
           push(J.id[i]);
         }
       }
     });
-    collect('error', 'Journeys referring to an AvailabilityCondition that does not exist', 'ref', (push) => {
+    collect('warn', 'Passing times incomplete: a TimeDemandType has no run time for a link of the pattern', (push) => {
+      const seen = new Set();
+      for (let i = 0; i < J.id.length; i++) {
+        const key = J.pat[i] + '|' + J.tdt[i];
+        if (J.pt[i] || seen.has(key) || !m.patterns.has(J.pat[i]) || !m.tdts.has(J.tdt[i])) {
+          continue;
+        }
+        seen.add(key);
+        const t = NX.template(m, J.pat[i], J.tdt[i]);
+        if (t.missing.length) {
+          push(J.tdt[i] + ' on ' + J.pat[i] + ': ' + t.missing.slice(0, 3).join(', '));
+        }
+      }
+    });
+    collect('warn', 'Calendar incomplete: AvailabilityConditions referenced but not in the files', (push) => {
       for (const cal of m.cals) {
         for (const a of cal.acs) {
           if (!m.acs.has(a)) {
@@ -1274,7 +1273,7 @@
         }
       }
     });
-    collect('error', 'Journeys referring to a DayType that does not exist', 'ref', (push) => {
+    collect('warn', 'Calendar incomplete: DayTypes referenced but not in the files', (push) => {
       const seen = new Set();
       for (const cal of m.cals) {
         for (const d of cal.dts) {
@@ -1285,116 +1284,28 @@
         }
       }
     });
-    collect('error', 'ServiceJourneys without a JourneyNumber PrivateCode', 'ServiceJourney C', (push) => {
-      for (let i = 0; i < J.id.length; i++) {
-        if (!J.kind[i] && !J.jn[i]) {
-          push(J.id[i]);
-        }
-      }
-    });
-    collect('warn', 'Journeys whose line cannot be determined (no LineRef, no Route with LineRef)', 'ref', (push) => {
-      for (let i = 0; i < J.id.length; i++) {
-        if (!J.kind[i] && !m.lines.has(J.lineId[i])) {
-          push(J.id[i] + (J.lineId[i] ? ' → ' + J.lineId[i] : ''));
-        }
-      }
-    });
-    collect('warn', 'Journeys that never run (calendar gives no days)', 'calendar', (push) => {
+    collect('info', 'Journeys that run on no day, so they do not appear on any date', (push) => {
       for (const cal of m.cals) {
         if (!cal.days) {
           push(cal.n + ' journeys with ' + (cal.acs.join(', ') || '(no validityConditions)') + (cal.dts.length ? ' / ' + cal.dts.join(', ') : ''));
         }
       }
     });
-    collect('info', 'Journeys without validityConditions or dayTypes (assumed to run on every day of the frame)', 'calendar', (push) => {
+    collect('info', 'Journeys without validityConditions or dayTypes; shown on every day of the frame', (push) => {
       for (const cal of m.cals) {
         if (cal.source === 'none') {
           push(cal.n + ' journeys');
         }
       }
     });
-
-    // Rule B: dayTypes vs validityConditions.
-    let unionOk = 0;
-    let interOk = 0;
-    let both = 0;
-    const mism = [];
-    for (const cal of m.cals) {
-      if (!cal.dtUnion) {
-        continue;
-      }
-      both++;
-      // Compare only within the period the AvailabilityConditions cover.
-      let lo = Infinity;
-      let hi = -Infinity;
-      for (const a of cal.acs) {
-        const ac = m.acs.get(a);
-        if (ac && isFinite(ac.d0)) {
-          lo = Math.min(lo, ac.d0 - m.d0);
-          hi = Math.max(hi, ac.d1 - m.d0);
-        }
-      }
-      lo = Math.max(0, lo);
-      hi = Math.min(cal.bm.length - 1, hi);
-      const eq = (x) => {
-        for (let k = lo; k <= hi; k++) {
-          if (x[k] !== cal.bm[k]) {
-            return k;
-          }
-        }
-        return -1;
-      };
-      const u = eq(cal.dtUnion);
-      const it = eq(cal.dtInter);
-      if (u < 0) {
-        unionOk++;
-      }
-      if (it < 0) {
-        interOk++;
-      }
-      if (u >= 0 && it >= 0) {
-        mism.push(cal.n + ' journeys · ' + cal.acs.join(', ') + ' vs ' + cal.dts.join(' + ') + ' · first difference ' + NX.dayIso(m.d0 + u));
-      }
-    }
-    m.ruleB = { both, unionOk, interOk };
-    add('warn', 'Days from dayTypes differ from the days in validityConditions (compared within the AvailabilityCondition period, dayTypes combined as union and as intersection)', mism, mism.length, 'ServiceJourney B');
-    if (both) {
-      add('info', 'dayTypes checked against validityConditions: ' + both + ' calendar combinations, ' + unionOk + ' match as union of the dayTypes, ' + interOk + ' as intersection', [], 1, 'ServiceJourney B');
-    }
-
-    // AvailabilityCondition rule B: ValidDayBits length.
-    collect('error', 'ValidDayBits length differs from the number of days FromDate–ToDate', 'AvailabilityCondition B', (push) => {
-      for (const ac of m.acs.values()) {
-        if (isFinite(ac.d0) && ac.to && ac.bits) {
-          const days = NX.dayNum(ac.to) - ac.d0 + 1;
-          if (days !== ac.bits.length) {
-            push(ac.id + ': ' + ac.bits.length + ' bits, ' + days + ' days');
-          }
+    collect('warn', 'Journeys not listed under a line (no LineRef, and no Route with a LineRef)', (push) => {
+      for (let i = 0; i < J.id.length; i++) {
+        if (!J.kind[i] && !m.lines.has(J.lineId[i])) {
+          push(J.id[i] + (J.lineId[i] ? ' → ' + J.lineId[i] : ''));
         }
       }
     });
-    collect('error', 'AvailabilityConditions without FromDate, ToDate or ValidDayBits', 'AvailabilityCondition', (push) => {
-      for (const ac of m.acs.values()) {
-        if (!ac.from || !ac.to || !ac.bits) {
-          push(ac.id);
-        }
-      }
-    });
-    collect('warn', 'Journeys with overlapping available AvailabilityConditions', 'ServiceJourney E', (push) => {
-      for (const cal of m.cals) {
-        const av = cal.acs.map((a) => m.acs.get(a)).filter((a) => a && a.avail && isFinite(a.d0));
-        for (let x = 0; x < av.length; x++) {
-          for (let y = x + 1; y < av.length; y++) {
-            if (av[x].d0 <= av[y].d1 && av[y].d0 <= av[x].d1) {
-              push(cal.n + ' journeys: ' + av[x].id + ' and ' + av[y].id);
-            }
-          }
-        }
-      }
-    });
-
-    // Patterns.
-    collect('error', 'Journey patterns referring to stop or timing points that do not exist', 'ref', (push) => {
+    collect('warn', 'Journey patterns with stop or timing points that are not in the files', (push) => {
       for (const p of m.patterns.values()) {
         for (const pt of p.pts) {
           if (!NX.point(m, pt.ref)) {
@@ -1403,106 +1314,7 @@
         }
       }
     });
-    collect('error', 'Journey patterns referring to a Route that does not exist', 'ref', (push) => {
-      for (const p of m.patterns.values()) {
-        if (p.route && !m.routes.has(p.route)) {
-          push(p.id + ' → ' + p.route);
-        }
-      }
-    });
-    collect('warn', 'First StopPointInJourneyPattern is not a wait point (IsWaitPoint=true)', 'StopPointInJourneyPattern', (push) => {
-      for (const p of m.patterns.values()) {
-        if (p.kind === 'service' && p.pts.length && p.pts[0].stop && !p.pts[0].wait) {
-          push(p.id);
-        }
-      }
-    });
-    collect('error', 'OnwardTimingLinkRef missing (required except on the last point)', 'StopPointInJourneyPattern', (push) => {
-      for (const p of m.patterns.values()) {
-        p.pts.forEach((pt, k) => {
-          if (k < p.pts.length - 1 && !pt.link) {
-            push(p.id + ' point ' + (k + 1));
-          }
-        });
-      }
-    });
-    collect('error', 'OnwardTimingLink does not run from this point to the next point', 'StopPointInJourneyPattern', (push) => {
-      for (const p of m.patterns.values()) {
-        p.pts.forEach((pt, k) => {
-          const l = m.tlinks.get(pt.link);
-          if (!pt.link || k === p.pts.length - 1) {
-            return;
-          }
-          if (!l) {
-            push(p.id + ' point ' + (k + 1) + ': TimingLink ' + pt.link + ' does not exist');
-          } else if (l.from !== pt.ref || l.to !== p.pts[k + 1].ref) {
-            push(p.id + ' point ' + (k + 1) + ': ' + pt.link + ' is ' + l.from + ' → ' + l.to);
-          }
-        });
-      }
-    });
-    collect('warn', 'Service journey patterns without boarding or without alighting', 'StopPointInJourneyPattern', (push) => {
-      for (const p of m.patterns.values()) {
-        const stops = p.pts.filter((x) => x.stop);
-        if (p.kind === 'service' && stops.length && (!stops.some((x) => x.b) || !stops.some((x) => x.a))) {
-          push(p.id);
-        }
-      }
-    });
-
-    // Time demand types.
-    collect('error', 'Missing run times: the TimeDemandType has no JourneyRunTime for a TimingLink of the pattern', 'TimeDemandType', (push) => {
-      const seen = new Set();
-      for (let i = 0; i < J.id.length; i++) {
-        if (J.pt[i]) {
-          continue;
-        }
-        const key = J.pat[i] + '|' + J.tdt[i];
-        if (seen.has(key)) {
-          continue;
-        }
-        seen.add(key);
-        if (!m.patterns.has(J.pat[i]) || !m.tdts.has(J.tdt[i])) {
-          continue;
-        }
-        const t = NX.template(m, J.pat[i], J.tdt[i]);
-        if (t.missing.length) {
-          push(J.tdt[i] + ' on ' + J.pat[i] + ': ' + t.missing.slice(0, 3).join(', '));
-        }
-      }
-    });
-    collect('warn', 'WaitTime not between 0 and 24 hours', 'JourneyWaitTime', (push) => {
-      for (const t of m.tdts.values()) {
-        for (const [p, w] of t.wait) {
-          if (!(w > 0 && w < 86400)) {
-            push(t.id + ' at ' + p + ': ' + w + ' s');
-          }
-        }
-      }
-    });
-    collect('warn', 'Negative or invalid run times', 'JourneyRunTime', (push) => {
-      for (const t of m.tdts.values()) {
-        for (const [l, r] of t.run) {
-          if (!(r >= 0)) {
-            push(t.id + ' on ' + l);
-          }
-        }
-      }
-    });
-
-    // Stops.
-    add('error', 'ScheduledStopPoints with more than one PassengerStopAssignment', c.psaDup, c.psaDup.length, 'PassengerStopAssignment');
-    collect('warn', 'ScheduledStopPoints without a PassengerStopAssignment', 'PassengerStopAssignment', (push) => {
-      if (!m.psa.size) {
-        return;
-      }
-      for (const s of m.ssps.values()) {
-        if (!m.psa.has(s.id)) {
-          push(s.id + ' ' + s.name);
-        }
-      }
-    });
-    collect('warn', 'Stop points without coordinates', 'ScheduledStopPoint', (push) => {
+    collect('info', 'Stop points without coordinates (not on the maps)', (push) => {
       for (const s of m.ssps.values()) {
         if (!isFinite(s.lat)) {
           push(s.id + ' ' + s.name);
@@ -1510,7 +1322,7 @@
       }
     });
     if (m.quays.size && m.psa.size) {
-      collect('warn', 'PassengerStopAssignments referring to a Quay not in the loaded stop places file', 'ref', (push) => {
+      collect('info', 'Quays referenced by PassengerStopAssignments but not in the loaded stop places file', (push) => {
         for (const [ssp, a] of m.psa) {
           if (a.quay && !m.quays.has(a.quay)) {
             push(ssp + ' → ' + a.quay);
@@ -1520,65 +1332,9 @@
     } else if (m.psa.size) {
       add('info', 'Quays are referenced but no stop places file (StopPlace/Quay) is loaded. Add the CHB/DOVA export to resolve them.', [], 1);
     }
-    collect('error', 'Lines referring to an Operator that does not exist', 'ref', (push) => {
-      for (const l of m.lines.values()) {
-        if (l.op && !m.operators.has(l.op)) {
-          push(l.id + ' → ' + l.op);
-        }
-      }
-    });
-    collect('error', 'Journey patterns referring to a DestinationDisplay that does not exist', 'ref', (push) => {
-      for (const p of m.patterns.values()) {
-        if (p.dest && !m.dests.has(p.dest)) {
-          push(p.id + ' → ' + p.dest);
-        }
-      }
-    });
-    collect('error', 'Blocks referring to journeys that do not exist', 'ref', (push) => {
-      for (const b of m.blocks.values()) {
-        for (const r of b.journeys) {
-          if (!m.jIndex.has(r)) {
-            push(b.id + ' → ' + r);
-          }
-        }
-      }
-    });
-
-    // Rule D: unique (line planning number, journey number) per operating day.
-    collect('error', 'Journey numbers used more than once on the same day and line', 'ServiceJourney D', (push) => {
-      const groups = new Map();
-      for (let i = 0; i < J.id.length; i++) {
-        if (J.kind[i]) {
-          continue;
-        }
-        const l = m.lines.get(J.lineId[i]);
-        const key = (l ? l.op + '|' + (l.lpn || l.id) : J.lineId[i]) + '|' + J.jn[i];
-        let g = groups.get(key);
-        if (!g) {
-          groups.set(key, (g = []));
-        }
-        g.push(i);
-      }
-      for (const [key, g] of groups) {
-        if (g.length < 2) {
-          continue;
-        }
-        const len = m.d1 - m.d0 + 1;
-        const seen = new Uint16Array(len);
-        let bad = -1;
-        for (const i of g) {
-          const bm = m.cals[J.cal[i]].bm;
-          for (let k = 0; k < len; k++) {
-            if (bm[k] && ++seen[k] > 1 && bad < 0) {
-              bad = k;
-            }
-          }
-        }
-        if (bad >= 0) {
-          push(key.split('|').slice(1).join(' / journey ') + ' on ' + NX.dayIso(m.d0 + bad) + ' (' + g.length + ' journeys)');
-        }
-      }
-    });
+    if (m.clipped) {
+      add('info', 'The calendar spans more than 1500 days; only the first 1500 are used.', [], 1);
+    }
 
     const order = { error: 0, warn: 1, info: 2 };
     issues.sort((a, b) => order[a.severity] - order[b.severity] || b.count - a.count);

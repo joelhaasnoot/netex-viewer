@@ -289,7 +289,7 @@
           <div class="bar"><div class="fill" style="width:0"></div></div>
           <div class="loadinfo muted small">waiting</div>
         </div>`)
-        .join('') + '<div class="loadrow" id="ld-build" hidden><div class="loadname">Building indexes and checks…</div></div>';
+        .join('') + '<div class="loadrow" id="ld-build" hidden><div class="loadname">Building indexes…</div></div>';
       const c = new NX.Collector();
       for (let i = 0; i < docs.length; i++) {
         const d = docs[i];
@@ -513,7 +513,7 @@
         ${m.ssps.size ? stat('Stop points', fmtN(m.ssps.size), m.tps.size ? fmtN(m.tps.size) + ' timing points' : '') : ''}
         ${m.stopPlaces.size ? stat('Stop places', fmtN(m.stopPlaces.size), fmtN(m.quays.size) + ' quays') : ''}
         ${m.blocks.size ? stat('Blocks', fmtN(m.blocks.size)) : ''}
-        ${stat('Checks', `<a href="#/issues">${counts.error} <span class="small muted">errors</span> ${counts.warn} <span class="small muted">warnings</span></a>`)}
+        ${m.issues.length ? stat('Reading issues', `<a href="#/issues">${counts.error + counts.warn + counts.info}</a>`, counts.error ? counts.error + ' affect passing times' : '') : ''}
       </div>
       <div class="grid grid-2">
         <div class="stack">
@@ -523,7 +523,7 @@
               <thead><tr><th>File</th><th class="num">Size</th><th class="num">XML</th><th class="num">Journeys</th><th class="num">Read in</th></tr></thead>
               <tbody>${m.docs.map((d) => `<tr><td class="wrap">${esc(d.name)}</td><td class="num">${esc(fmtBytes(d.size))}</td><td class="num">${esc(fmtBytes(d.xmlBytes || 0))}</td><td class="num">${fmtN(d.journeys || 0)}</td><td class="num">${((d.ms || 0) / 1000).toFixed(1)} s</td></tr>`).join('')}</tbody>
             </table></div>
-            <p class="muted small">Loaded in ${(m.loadMs / 1000).toFixed(1)} s, of which ${(m.buildMs / 1000).toFixed(1)} s building indexes and checks.</p>
+            <p class="muted small">Loaded in ${(m.loadMs / 1000).toFixed(1)} s, of which ${(m.buildMs / 1000).toFixed(1)} s building indexes.</p>
           </div>
           <div class="card">
             <h2>Frames</h2>
@@ -554,11 +554,11 @@
       </div>`;
   }
 
-  // ---------- checks ----------
+  // ---------- reading issues ----------
 
   function issueRow(i) {
     return `<details class="issue">
-      <summary><span class="tag ${i.severity}">${i.severity}</span><span>${esc(i.title)}</span>${i.rule ? `<span class="muted small">${esc(i.rule)}</span>` : ''}${i.count > 1 || i.examples.length ? `<span class="count">${fmtN(i.count)}</span>` : ''}</summary>
+      <summary><span class="tag ${i.severity}">${i.severity}</span><span>${esc(i.title)}</span>${i.count > 1 || i.examples.length ? `<span class="count">${fmtN(i.count)}</span>` : ''}</summary>
       ${i.examples.length ? `<div class="examples">${i.examples.map((x) => `<div>${linkIds(x)}</div>`).join('')}${i.count > i.examples.length ? `<div>… and ${fmtN(i.count - i.examples.length)} more</div>` : ''}</div>` : ''}
     </details>`;
   }
@@ -574,8 +574,8 @@
   function viewIssues(el) {
     const m = state.m;
     el.innerHTML = `
-      <div class="page-head"><h1>Checks</h1><span class="sub">Referential integrity and NeTEx-NL profile rules (rule letters as in the BISON schematron)</span></div>
-      ${m.issues.map(issueRow).join('') || '<div class="empty-note">No problems found.</div>'}`;
+      <div class="page-head"><h1>Reading issues</h1><span class="sub">Problems that change what the viewer can show, such as references to elements that are not in the loaded files. The data is not validated against the NeTEx-NL profile.</span></div>
+      ${m.issues.map(issueRow).join('') || '<div class="empty-note">No problems reading the files.</div>'}`;
   }
 
   // ---------- lines ----------

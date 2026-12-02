@@ -64,28 +64,16 @@ Files you put in `input/` show up as sample buttons (the list is in `js/app.js`,
 - **Calendar**: service journeys per day; click a day to select it. Also lists the AvailabilityConditions and DayTypes.
 - **Map**: all stop points or stop places, optionally with every RouteLink.
 - **Elements**: every element name with its count. Pick one to stream the files and show examples, optionally filtered by text. Any `ref` in the XML links to the referenced element.
-- **Checks**: referential integrity and NeTEx-NL profile rules. Rule letters follow the BISON schematron in `NeTEx-NL/sch/DRG`:
-  - ValidDayBits length (AvailabilityCondition B)
-  - dayTypes against validityConditions (ServiceJourney B)
-  - JourneyNumber present (C)
-  - journey numbers unique per line and day (D)
-  - overlapping AvailabilityConditions (E)
-  - onward timing links required, and running from this point to the next
-  - first point is a wait point
-  - boarding and alighting present
-  - one PassengerStopAssignment per stop point
-  - missing run times
-  - wait times between 0 and 24 hours
+- **Issues**: only problems that change what the viewer can show. Examples are references to patterns, TimeDemandTypes, calendars or stops that are not in the loaded files, missing run times, stop points without coordinates, and quays when no stop places file is loaded. The viewer does not validate against the NeTEx-NL profile or its schematron rules.
 
 ## Notes on the data
 
-- **dayTypes against validityConditions.** In the ARR file, journeys reference a weekday DayType *and* a vehicle-schedule DayType with dated assignments. Within the AvailabilityCondition's period, their intersection usually matches the ValidDayBits; their union does not. The check accepts either.
-- **Calendar source.** The calendar uses the AvailabilityConditions, because the profile treats them as leading.
+- **Calendar source.** The calendar uses the AvailabilityConditions, because the profile treats them as leading. The DayTypes are only used for journeys without validityConditions.
 
 ## Code
 
 - `js/xml.js`: streaming scanner, zip/gzip input, raw-XML search.
-- `js/model.js`: collector, model, calendar, passing times, checks.
+- `js/model.js`: collector, model, calendar, passing times, reading issues.
 - `js/app.js`: hash router and views.
 
 ## Libraries
