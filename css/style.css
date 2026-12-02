@@ -366,18 +366,4 @@ pre.xml {
 table.tt sup { color: var(--text-3); font-size: 9px; margin-left: 1px; }
 button[disabled] { opacity: .5; cursor: default; }
 
-/* NDOV Loket picker */
-.ndov { margin-top: 28px; }
-.ndov h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); margin-bottom: 8px; }
-.ndov h2 a { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
-#ndov-files { margin-top: 12px; }
-#ndov-files .table-wrap { max-height: 380px; }
-#ndov-files td.carrier { white-space: normal; min-width: 9em; }
-#ndov-files td.name { white-space: normal; overflow-wrap: anywhere; min-width: 22em; font-family: var(--mono); font-size: 12px; }
-@media (max-width: 640px) { #ndov-files td.name { min-width: 14em; } }
-#ndov-files tr.older td { color: var(--text-3); }
-.ndov-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
-.ndov-actions label { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; }
-.ndov-actions .spacer { flex: 1; }
-
 [hidden] { display: none !important; }

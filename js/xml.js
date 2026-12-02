@@ -417,43 +417,15 @@
 
   // Expand a source (File/Blob with a name, or {name, url}) into XML documents:
   // [{name, size, open(onBytes) -> ReadableStream of XML bytes}]
-  // Download a URL into a Blob. onProgress(received, total) is called per chunk; total is 0 when unknown.
-  NX.fetchBlob = async function (url, onProgress) {
-    let res;
-    try {
-      res = await fetch(url);
-    } catch (e) {
-      // A network error and a missing CORS header look the same from here.
-      throw new Error('Could not download ' + url + '. The server may not allow loading from this page (no CORS header), or it is unreachable.');
-    }
-    if (!res.ok) {
-      throw new Error('Could not download ' + url + ' (HTTP ' + res.status + ')');
-    }
-    const total = Number(res.headers.get('content-length')) || 0;
-    if (!onProgress || !res.body) {
-      return res.blob();
-    }
-    const reader = res.body.getReader();
-    const parts = [];
-    let received = 0;
-    onProgress(0, total);
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      parts.push(value);
-      received += value.length;
-      onProgress(received, total);
-    }
-    return new Blob(parts);
-  };
-
   NX.expand = async function (src) {
     let blob = src.blob || src;
     const name = src.name || 'input';
     if (src.url) {
-      blob = await NX.fetchBlob(src.url, src.onDownload);
+      const res = await fetch(src.url);
+      if (!res.ok) {
+        throw new Error('Could not fetch ' + src.url + ' (' + res.status + ')');
+      }
+      blob = await res.blob();
     }
     const n = lower(name);
     if (n.endsWith('.zip')) {

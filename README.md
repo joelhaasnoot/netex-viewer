@@ -27,19 +27,6 @@ Measured in Chrome on an M-series Mac:
 
 Finding one element's raw XML again takes 1–2 s; searching all elements of one type takes about 4 s.
 
-## Loading from NDOV Loket
-
-The landing page lists the folders of https://data.ndovloket.nl/netex/.
-
-- **Picking files:** pick a folder, tick one or more files and press Load. Files are grouped by carrier and show the newest version; older versions are behind a checkbox.
-- **Stop places:** the latest CHB (EPIAP) stop places file is added unless you untick it.
-- **Downloading:** the files are downloaded into memory and then read in the same way as dropped files.
-- **Shareable links:** the address then carries `?src=<url>,<url>`, so the view can be shared or reloaded. `?src=` takes any URL the browser may fetch.
-
-The browser can only read the listing and the files if data.ndovloket.nl sends a CORS header (`Access-Control-Allow-Origin: *`). Without it the picker says so and links to the folder, so you can download a file and drop it.
-
-To try the picker locally against a CORS proxy, add `?ndovbase=http://127.0.0.1:8419/netex/`. This works only on localhost.
-
 ## Running locally
 
 Serve the folder and open http://localhost:8418:
@@ -48,7 +35,7 @@ Serve the folder and open http://localhost:8418:
 python3 -m http.server 8418
 ```
 
-Files you put in `input/` show up as sample buttons, read from the folder listing (or the `SAMPLES` list in `js/app.js` when the server gives no listing). `?src=input/a.xml.gz,input/b.xml.gz` loads files straight away. The `input/` folder is not part of the repository.
+Files you put in `input/` show up as sample buttons (the list is in `js/app.js`, `SAMPLES`). `?src=input/a.xml.gz,input/b.xml.gz` loads files straight away. The `input/` folder is not part of the repository.
 
 ## What it reads
 
@@ -60,7 +47,6 @@ Files you put in `input/` show up as sample buttons, read from the folder listin
   - A journey runs on a day when one of its AvailabilityConditions (IsAvailable true) has a `1` for that day in `ValidDayBits`, counted from FromDate.
   - Without validityConditions, its DayTypes decide. Each DayType contributes its DayTypeAssignments (dates, UicOperatingPeriods or OperatingDays); a DayType without assignments uses its DaysOfWeek over the frame validity.
 - **Stops**: ScheduledStopPoint, TimingPoint, StopArea and PassengerStopAssignment. StopPlace and Quay come from the CHB (EPIAP) export: the NeTEx export of the CHB that DOVA publishes (`NeTEx_DOVA_epiap_*.xml.gz`). Load it together with the timetable to resolve QuayRefs, or on its own to browse stop places. The CHB's own `ExportCHB_*.xml` and `PassengerStopAssignmentExportCHB_*.xml` are not NeTEx and are not read.
-- **Other profiles**: EPIP files, such as the Italian Trenitalia and FlixBus exports, also load. In these files the journey pattern names its line in a `RouteView`, and a line's operator may be under `additionalOperators`.
 - **Coordinates**: RD (EPSG:28992) is converted to WGS84. WGS84 positions are also accepted.
 
 ## Views
