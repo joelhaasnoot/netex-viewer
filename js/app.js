@@ -287,6 +287,25 @@
     list.innerHTML = '<div class="muted">Opening files…</div>';
     const t0 = performance.now();
     try {
+      const remote = sources.filter((s) => s.url);
+      if (remote.length) {
+        list.innerHTML = remote
+          .map((s, i) => `<div class="loadrow" id="dl-${i}">
+            <div class="loadname">${esc(s.name)} <span class="muted small">${esc(s.url.startsWith('http') ? new URL(s.url).host : '')}</span></div>
+            <div class="bar"><div class="fill" style="width:0"></div></div>
+            <div class="loadinfo muted small">waiting</div>
+          </div>`)
+          .join('');
+        remote.forEach((s, i) => {
+          const row = $('#dl-' + i);
+          const t = performance.now();
+          s.onDownload = (got, total) => {
+            $('.fill', row).style.width = total ? ((got / total) * 100).toFixed(1) + '%' : '0';
+            const secs = Math.max((performance.now() - t) / 1000, 0.001);
+            $('.loadinfo', row).textContent = `Downloading ${fmtBytes(got)}${total ? ' of ' + fmtBytes(total) : ''} · ${(got / 1e6 / secs).toFixed(1)} MB/s`;
+          };
+        });
+      }
       const docs = [];
       for (const s of sources) {
         docs.push(...(await NX.expand(s)));
@@ -338,7 +357,10 @@
       list.hidden = true;
       const err = $('#error');
       err.hidden = false;
-      err.textContent = 'Could not read the files: ' + (e && e.message ? e.message : e);
+      const msg = e && e.message ? e.message : String(e);
+      const failed = sources.filter((s) => s.url && msg.includes(s.url));
+      err.innerHTML = esc('Could not read the files: ' + msg) +
+        (failed.length ? ' You can download ' + failed.map((s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>`).join(', ') + ' yourself and drop it here.' : '');
     }
   }
 
@@ -418,8 +440,8 @@
       }
     });
 
-    const local = /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(location.hostname);
-    if (local) {
+    initNdov();
+    if (isLocal()) {
       Promise.all(SAMPLES.map((s) => fetch(s, { method: 'HEAD' }).then((r) => (r.ok ? s : null)).catch(() => null))).then((found) => {
         const ok = found.filter(Boolean);
         if (!ok.length) {
@@ -438,7 +460,301 @@
   }
 
   function loadUrls(urls) {
-    load(urls.map((u) => ({ name: u.split('/').pop(), url: u })));
+    load(urls.map((u) => ({ name: decodeURIComponent(u.split('/').pop()), url: u })));
+  }
+
+  // ---------- NDOV Loket ----------
+
+  const NDOV_BASE = 'https://data.ndovloket.nl/netex/';
+  // Carrier part of the NDOV file names (NeTEx_<OP>_<SUB>_…), named as on ndovloket.nl.
+  const CARRIERS = {
+    ARR_NL: 'Arriva Nederland',
+    CXX_AML: 'Connexxion Amstelland-Meerlanden',
+    CXX_GD: 'Connexxion Groningen Drenthe',
+    CXX_GOOI: 'Connexxion Gooi en Vechtstreek',
+    'CXX_HLM-IJM': 'Connexxion Haarlem-IJmond',
+    CXX_HWGO: 'Connexxion HWGO',
+    CXX_NHN: 'Connexxion Noord-Holland Noord',
+    CXX_PARKSHUT: 'Connexxion Parkshuttle',
+    CXX_SAN: 'Connexxion Arnhem Nijmegen',
+    CXX_SRE: 'Hermes (SRE)',
+    CXX_UBI: 'Connexxion Utrecht Binnen',
+    CXX_VZ: 'Connexxion Veluwe Zuid',
+    CXX_ZLD: 'Connexxion Zeeland',
+    'EBS_HGL-STR': 'EBS Haaglanden Streek',
+    EBS_IJV: 'EBS IJssel-Vecht',
+    EBS_VPR: 'EBS Voorne-Putten en Rozenburg',
+    EBS_ZW: 'EBS Zaanstreek-Waterland',
+    GVB_GVB: 'GVB',
+    HTM_Bus: 'HTM Bus',
+    HTM_Rail: 'HTM Tram',
+    KEOLIS_KEOLIS: 'Keolis Nederland',
+    QBUZZ_DMG: 'Qbuzz DMG',
+    QBUZZ_FY: 'Qbuzz Fryslân',
+    QBUZZ_GD: 'Qbuzz Groningen Drenthe',
+    'QBUZZ_U-OV': 'U-OV (Qbuzz Utrecht)',
+    QBUZZ_WATERBUS: 'Waterbus',
+    QBUZZ_ZHN: 'Qbuzz Zuid-Holland Noord',
+    RET_ALL: 'RET',
+    ZTM_ALL: 'ZTM',
+    DOEKSEN_DOEKSEN: 'Rederij Doeksen',
+    TESO_TESO: 'TESO',
+    WPD_WPD: 'Wagenborg Passagiersdiensten',
+    WSF_WSF: 'Westerschelde Ferry',
+    MOJO_MOJO: 'Mojo Events',
+    PNB_Bravoflex: 'PNB Bravoflex',
+    DOVA_epiap: 'CHB (EPIAP) stop places',
+  };
+  const FOLDERS = {
+    arr: 'Arriva',
+    cxx: 'Connexxion',
+    delijn: 'De Lijn',
+    doeksen: 'Doeksen',
+    ebs: 'EBS',
+    enum: 'Codespaces, authorities',
+    epiap: 'CHB (EPIAP) stops',
+    gvb: 'GVB',
+    htm: 'HTM',
+    keolis: 'Keolis',
+    mojo: 'Mojo',
+    pnb: 'PNB',
+    qbuzz: 'Qbuzz',
+    ret: 'RET',
+    teso: 'TESO',
+    test: 'Test',
+    wpd: 'Wagenborg',
+    wsf: 'Westerschelde Ferry',
+    ztm: 'ZTM',
+  };
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+  function isLocal() {
+    return /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(location.hostname);
+  }
+
+  // A different base (e.g. a local CORS proxy) can be set with ?ndovbase= when developing.
+  function ndovBase() {
+    const o = isLocal() && new URLSearchParams(location.search).get('ndovbase');
+    if (o) {
+      return o.endsWith('/') ? o : o + '/';
+    }
+    return NDOV_BASE;
+  }
+
+  function carrierOf(file) {
+    const mm = /^NeTEx_([^_]+)_([^_.]+)/.exec(file);
+    if (!mm) {
+      return { key: file, label: file };
+    }
+    const key = mm[1] + '_' + mm[2];
+    return { key, label: CARRIERS[key] || mm[1] + ' ' + mm[2] };
+  }
+
+  // "02-Dec-2026 17:15" → ms (the server's local time, read as UTC; only used for ordering).
+  function listDate(s) {
+    const mm = /(\d+)-([A-Za-z]{3})-(\d{4})\s+(\d+):(\d+)/.exec(s || '');
+    if (!mm) {
+      return 0;
+    }
+    return Date.UTC(+mm[3], MONTHS.indexOf(mm[2].toLowerCase()), +mm[1], +mm[4], +mm[5]);
+  }
+
+  // Read one directory listing of the NDOV data server.
+  const ndovCache = new Map();
+  function ndovList(path) {
+    if (ndovCache.has(path)) {
+      return ndovCache.get(path);
+    }
+    const p = (async () => {
+      let res;
+      try {
+        res = await fetch(ndovBase() + path);
+      } catch (e) {
+        throw new Error('blocked or unreachable');
+      }
+      if (!res.ok) {
+        throw new Error('HTTP ' + res.status);
+      }
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const out = [];
+      for (const a of doc.querySelectorAll('table a[href]')) {
+        const href = a.getAttribute('href');
+        if (!href || href.startsWith('.') || href.startsWith('?') || href.startsWith('/') || href.includes(':')) {
+          continue;
+        }
+        const tr = a.closest('tr');
+        const dateEl = tr && tr.querySelector('.date');
+        const sizeEl = tr && tr.querySelector('td.size');
+        const date = dateEl ? dateEl.textContent.trim() : '';
+        const size = sizeEl ? sizeEl.textContent.trim() : '';
+        out.push({
+          name: decodeURIComponent(href.replace(/\/$/, '')),
+          href,
+          dir: href.endsWith('/'),
+          date,
+          t: listDate(date),
+          size: size === '-' ? '' : size,
+        });
+      }
+      return out;
+    })();
+    ndovCache.set(path, p);
+    p.catch(() => ndovCache.delete(path));
+    return p;
+  }
+
+  const ndov = { path: '', sel: new Set(), older: false, epiap: true };
+
+  function ndovFail(el, e) {
+    el.innerHTML = `<div class="muted small">Could not read the file list from ${esc(new URL(ndovBase()).host)} (${esc(e.message)}). The server has to allow this page to read it (a CORS header). Until then, <a href="${esc(ndovBase() + ndov.path)}">download a file there</a> and drop it above.</div>`;
+  }
+
+  async function initNdov() {
+    const box = $('#ndov-folders');
+    let list;
+    try {
+      list = await ndovList('');
+    } catch (e) {
+      ndovFail(box, e);
+      return;
+    }
+    const dirs = list.filter((f) => f.dir);
+    box.innerHTML = dirs
+      .map((f) => `<button class="chip" data-ndov="${esc(f.href)}" title="${esc(f.name + '/ · ' + f.date)}">${esc(FOLDERS[f.name] || f.name.toUpperCase())}</button>`)
+      .join('');
+    $$('[data-ndov]', box).forEach((b) => b.addEventListener('click', () => ndovOpen(b.getAttribute('data-ndov'))));
+    let last = '';
+    try {
+      last = localStorage.getItem('netex-viewer.ndov') || '';
+    } catch (e) {
+      last = '';
+    }
+    if (last && dirs.some((f) => last.startsWith(f.href))) {
+      ndovOpen(last);
+    }
+  }
+
+  async function ndovOpen(path) {
+    ndov.path = path;
+    try {
+      localStorage.setItem('netex-viewer.ndov', path);
+    } catch (e) {
+      // Storage may be unavailable; the folder is just not remembered.
+    }
+    const top = path.split('/')[0] + '/';
+    $$('[data-ndov]', $('#ndov-folders')).forEach((b) => b.classList.toggle('on', b.getAttribute('data-ndov') === top));
+    const el = $('#ndov-files');
+    el.innerHTML = '<div class="muted small">Reading ' + esc(path) + '…</div>';
+    let list;
+    try {
+      list = await ndovList(path);
+    } catch (e) {
+      ndovFail(el, e);
+      return;
+    }
+    if (ndov.path !== path) {
+      return;
+    }
+    ndovRender(list);
+  }
+
+  function ndovRender(list) {
+    const el = $('#ndov-files');
+    const path = ndov.path;
+    const base = ndovBase();
+    const parts = path.split('/').filter(Boolean);
+    const crumbs = parts.length > 1
+      ? '<div class="crumbs small">' + parts.map((p, i) => `<a href="#" data-ndov-go="${esc(parts.slice(0, i + 1).join('/') + '/')}">${esc(p)}</a>`).join(' › ') + '</div>'
+      : '';
+    const dirs = list.filter((f) => f.dir);
+    const files = list.filter((f) => !f.dir && /\.(xml|gz|zip)$/i.test(f.name));
+    const groups = new Map();
+    for (const f of files) {
+      const c = carrierOf(f.name);
+      if (!groups.has(c.key)) {
+        groups.set(c.key, { label: c.label, files: [] });
+      }
+      groups.get(c.key).files.push(f);
+    }
+    const gs = [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
+    gs.forEach((g) => g.files.sort((a, b) => b.t - a.t || b.name.localeCompare(a.name)));
+    const older = gs.reduce((n, g) => n + g.files.length - 1, 0);
+    const rows = [];
+    for (const g of gs) {
+      g.files.forEach((f, i) => {
+        if (i > 0 && !ndov.older) {
+          return;
+        }
+        const url = base + path + f.href;
+        rows.push(`<tr class="clickable${i > 0 ? ' older' : ''}${ndov.sel.has(url) ? ' sel' : ''}" data-url="${esc(url)}">
+          <td><input type="checkbox" ${ndov.sel.has(url) ? 'checked' : ''} aria-label="Select ${esc(f.name)}"></td>
+          <td class="carrier">${i === 0 ? esc(g.label) : ''}</td>
+          <td class="name"><a href="${esc(url)}" title="Download">${esc(f.name)}</a></td>
+          <td>${esc(f.date)}</td>
+          <td class="num">${esc(f.size)}</td>
+        </tr>`);
+      });
+    }
+    el.innerHTML = crumbs +
+      (dirs.length ? '<div class="chips">' + dirs.map((d) => `<button class="chip" data-ndov-go="${esc(path + d.href)}">${esc(d.name)}/</button>`).join('') + '</div>' : '') +
+      (files.length
+        ? `<div class="table-wrap" style="margin-top:8px"><table class="data">
+            <thead><tr><th></th><th>Carrier</th><th>File</th><th>Modified</th><th class="num">Size</th></tr></thead>
+            <tbody>${rows.join('')}</tbody></table></div>`
+        : dirs.length ? '' : '<div class="empty-note">No files in this folder.</div>') +
+      `<div class="ndov-actions">
+        ${older ? `<label><input type="checkbox" id="ndov-older" ${ndov.older ? 'checked' : ''}> Older versions (${fmtN(older)})</label>` : ''}
+        ${path.startsWith('epiap') ? '' : `<label title="Resolves the QuayRefs of the timetable"><input type="checkbox" id="ndov-epiap" ${ndov.epiap ? 'checked' : ''}> Add the latest CHB (EPIAP) stop places</label>`}
+        <span class="spacer"></span>
+        <button class="btn primary" id="ndov-load" ${ndov.sel.size ? '' : 'disabled'}>${ndov.sel.size ? 'Load ' + ndov.sel.size + (ndov.sel.size === 1 ? ' file' : ' files') : 'Select files to load'}</button>
+      </div>`;
+    $$('[data-ndov-go]', el).forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      ndovOpen(a.getAttribute('data-ndov-go'));
+    }));
+    $$('tr[data-url]', el).forEach((tr) => tr.addEventListener('click', (e) => {
+      if (e.target.closest('a')) {
+        return;
+      }
+      const url = tr.getAttribute('data-url');
+      if (ndov.sel.has(url)) {
+        ndov.sel.delete(url);
+      } else {
+        ndov.sel.add(url);
+      }
+      ndovRender(list);
+    }));
+    const o = $('#ndov-older', el);
+    if (o) {
+      o.addEventListener('change', () => {
+        ndov.older = o.checked;
+        ndovRender(list);
+      });
+    }
+    const ep = $('#ndov-epiap', el);
+    if (ep) {
+      ep.addEventListener('change', () => (ndov.epiap = ep.checked));
+    }
+    $('#ndov-load', el).addEventListener('click', ndovLoad);
+  }
+
+  async function ndovLoad() {
+    const urls = [...ndov.sel];
+    if (ndov.epiap && !urls.some((u) => /\/epiap\//.test(u))) {
+      try {
+        const latest = (await ndovList('epiap/')).filter((f) => !f.dir).sort((a, b) => b.t - a.t)[0];
+        if (latest) {
+          urls.push(ndovBase() + 'epiap/' + latest.href);
+        }
+      } catch (e) {
+        // Load the timetable without stop places; the stop pages say what is missing.
+      }
+    }
+    // Make the page link to these files, so it can be shared or reloaded.
+    const q = new URLSearchParams(location.search);
+    q.set('src', urls.join(','));
+    history.replaceState(null, '', location.pathname + '?' + q.toString());
+    loadUrls(urls);
   }
 
   // ---------- router ----------
