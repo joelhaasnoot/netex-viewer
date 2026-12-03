@@ -1261,6 +1261,7 @@
               <dt>Pattern</dt><dd class="mono small">${p ? `<a href="#/line/${enc(J.lineId[i])}?p=${enc(p.id)}${p.kind === 'dead' ? '&dead=1' : ''}">${esc(p.name || shortId(p.id))}</a> ${esc(p.dir)}` : esc(J.pat[i])}</dd>
               <dt>Passing times</dt><dd>${J.pt[i] ? (p && p.fromCalls ? 'from calls' : 'from passingTimes') : `TimeDemandType ${xmlLink(J.tdt[i], esc(shortId(J.tdt[i])), 'TimeDemandType')}${tdt ? ` · ${tdt.run.size} run times, ${tdt.wait.size} wait times` : ' <span class="tag error">missing</span>'}`}${tmpl && tmpl.missing.length ? ` <span class="tag error">${tmpl.missing.length} run times missing</span>` : ''}</dd>
               <dt>Validity</dt><dd>${cal.acs.map((a) => xmlLink(a, esc(shortId(a)), 'AvailabilityCondition')).join(', ') || '<span class="muted">none</span>'}</dd>
+              ${cal.ops ? `<dt>Dated journeys</dt><dd>${fmtN(cal.ops.length)} DatedServiceJourneys on OperatingDays</dd>` : ''}
               ${cal.dts.length ? `<dt>Day types</dt><dd>${cal.dts.map((d) => { const dt = m.dayTypes.get(d); return xmlLink(d, esc(dt ? dt.name || dt.short || shortId(d) : shortId(d)), 'DayType') + (dt && dt.props ? ` <span class="muted small">${esc(dt.props)}</span>` : ''); }).join('<br>')}</dd>` : ''}
               <dt>Operating days</dt><dd>${fmtN(days.length)}${days.length ? ' · ' + esc(fmtShort(days[0])) + ' – ' + esc(fmtShort(days[days.length - 1])) : ''}</dd>
               ${blk ? `<dt>Block</dt><dd>${xmlLink(blk.id, esc(blk.code), 'Block')} · ${T(blk.start)}–${T(blk.end)} · ${blk.journeys.length} journeys</dd>` : ''}
@@ -1549,7 +1550,7 @@
             <dl class="kv">
               <dt>Id</dt><dd class="mono small">${esc(s.id)}</dd>
               ${area ? `<dt>Stop area</dt><dd>${esc(area.name)} <span class="muted mono">${esc(area.code)}</span>${area.town ? ' · ' + esc(area.town) : ''}</dd>` : ''}
-              ${psa ? `<dt>Quay</dt><dd class="mono small">${quay ? `<a href="#/stopplace/${enc(quay.stopPlace)}">${esc(psa.quay)}</a>` : esc(psa.quay) + (m.quays.size ? ' <span class="muted">(not in the loaded CHB (EPIAP) file)</span>' : ' <span class="muted">(no stop places loaded: add the CHB (EPIAP) export, <code>NeTEx_DOVA_epiap_*.xml.gz</code>)</span>')}</dd>` : ''}
+              ${psa ? `<dt>Quay</dt><dd class="mono small">${quay ? `<a href="#/stopplace/${enc(quay.stopPlace)}">${esc(psa.quay)}</a>` : esc(psa.quay) + (m.quays.size ? ' <span class="muted">(not in the loaded stop places files)</span>' : ' <span class="muted">(no stop places loaded: add the national stop places export, such as the CHB (EPIAP) export <code>NeTEx_DOVA_epiap_*.xml.gz</code> in the Netherlands)</span>')}</dd>` : ''}
               ${sp ? `<dt>Stop place</dt><dd><a href="#/stopplace/${enc(sp.id)}">${esc(sp.name)}</a> <span class="muted">${esc(quay.type)}</span></dd>` : ''}
               ${zones.length ? `<dt>Tariff zones</dt><dd class="mono small">${zones.map((z) => esc(shortId(z))).join(', ')}</dd>` : ''}
               <dt>Coordinates</dt><dd class="mono small">${isFinite(s.lat) ? s.lat.toFixed(6) + ', ' + s.lon.toFixed(6) : '<span class="tag warn">none</span>'}</dd>
