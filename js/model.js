@@ -1388,7 +1388,8 @@
           }
         }
       });
-    } else if (m.psa.size) {
+    } else if ([...m.psa.values()].some((a) => a.quay || (a.stopPlace && !m.stopPlaces.has(a.stopPlace)))) {
+      // Only when something is left unresolved: the French (SNCF) export assigns stop places from the same file.
       add('info', 'Quays are referenced but no stop places file is loaded. Add the CHB (EPIAP) export (NeTEx_DOVA_epiap_*.xml.gz) to resolve them.', [], 1);
     }
     if (m.clipped) {

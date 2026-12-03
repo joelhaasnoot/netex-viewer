@@ -27,6 +27,7 @@ Measured in Chrome on an M-series Mac:
 | Belgium: STIB/MIVB (zip, 90 files) | 19 MB | 0.9 GB | ~8 s | ~165 MB |
 | Belgium: NMBS/SNCB (zip, 930 files) | 31 MB | 1.4 GB | under 40 s | ~310 MB |
 | Belgium: De Lijn (zip, 2,061 files) | 169 MB | 10.4 GB | ~110 s | ~740 MB (peak ~2.3 GB while reading) |
+| France: SNCF TGV, Intercités and TER (zip, 1 file) | 33 MB | 660 MB | ~16 s | — |
 
 Finding one element's raw XML again takes 1–2 s; searching all elements of one type takes about 4 s.
 
@@ -71,6 +72,9 @@ Files you put in `input/` show up as sample buttons, read from the folder listin
     - Calendar dates are UTC (`2026-11-29T23:00:00Z` is 30 November in Brussels), so dateTimes with a zone are rounded to the nearest day.
     - The ids run to several hundred characters, so repeated references are stored once.
     - The national Stop Place Register (`spr-stopplaces.zip`) loads as stop places only.
+  - **France (NeTEx-FR)**: the exports listed on [transport.data.gouv.fr](https://transport.data.gouv.fr/datasets?format=NeTEx).
+    - SNCF's national file ([export-opendata-sncf-netex.zip](https://eu.ftp.opendatasoft.com/sncf/plandata/export-opendata-sncf-netex.zip)) puts its stop places in the same file and assigns stop points to them with `StopPlaceRef`.
+    - The Qommute exports (such as the ZOU! trains) use the Belgian layout, but their DayTypeAssignments have no date, so their journeys run on no day.
 - **Coordinates**: RD (EPSG:28992) is converted to WGS84. WGS84 positions are also accepted.
 
 ## Views
