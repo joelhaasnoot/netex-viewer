@@ -245,6 +245,9 @@
       this.wantText = false;
       this.counts = new Map();
       this.stack = [];
+      // Element nesting as found in the files: one node per distinct path, with its count.
+      this.tree = { n: '', c: 0, k: null };
+      this.tstack = [this.tree];
       this.node = null; // current captured node
       this.nodes = []; // captured node stack
       this.doc = null;
@@ -308,11 +311,20 @@
       this.doc = name;
       this.docIndex++;
       this.stack.length = 0;
+      this.tstack.length = 1;
       this.frameStack.length = 0;
     }
 
     open(name, sc, as, ae, self) {
       this.counts.set(name, (this.counts.get(name) || 0) + 1);
+      const tp = this.tstack[this.tstack.length - 1];
+      let tn = tp.k ? tp.k.get(name) : undefined;
+      if (!tn) {
+        tn = { n: name, c: 0, k: null };
+        (tp.k || (tp.k = new Map())).set(name, tn);
+      }
+      tn.c++;
+      this.tstack.push(tn);
       const parent = this.stack.length ? this.stack[this.stack.length - 1] : '';
       this.stack.push(name);
       if (this.node) {
@@ -344,6 +356,9 @@
 
     close(name) {
       this.stack.pop();
+      if (this.tstack.length > 1) {
+        this.tstack.pop();
+      }
       if (this.node) {
         if (this.nodes.length) {
           this.node = this.nodes.pop();
@@ -758,6 +773,7 @@
     const m = {
       docs,
       counts: c.counts,
+      tree: c.tree,
       frames: c.frames,
       pub: c.pub,
       lines: c.lines,
