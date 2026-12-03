@@ -206,6 +206,16 @@
     return d ? d.front || d.name : '';
   }
 
+  // Destination at point k of a pattern; without a DestinationDisplay (Belgian, Italian data) the last stop.
+  function passDest(m, p, k) {
+    const t = destText(m, p.pts[k].dest || p.dest);
+    if (t) {
+      return t;
+    }
+    const last = p.pts.length ? NX.point(m, p.pts[p.pts.length - 1].ref) : null;
+    return last ? last.name : '';
+  }
+
   // Link to the raw XML of any element by id; the element name is taken from the id (NL:XXX:Element:...).
   function elementOf(id, fallback) {
     const parts = String(id || '').split(':');
@@ -540,7 +550,7 @@
     const hasTT = m.nJ > 0;
 
     el.innerHTML = `
-      <div class="page-head"><h1>Overview</h1><span class="sub">${esc(m.pub.participants.filter(Boolean).join(', '))}${m.pub.timestamps[0] ? ' · published ' + esc(m.pub.timestamps[0].replace('T', ' ').slice(0, 16)) : ''}</span></div>
+      <div class="page-head"><h1>Overview</h1><span class="sub">${esc([...new Set(m.pub.participants.filter(Boolean))].join(', '))}${m.pub.timestamps[0] ? ' · published ' + esc(m.pub.timestamps[0].replace('T', ' ').slice(0, 16)) : ''}</span></div>
       <div class="stats">
         ${hasTT ? stat('Period', esc(fmtShort(NX.dayIso(m.first))) + ' – ' + esc(fmtShort(NX.dayIso(m.last))), fmtN(m.last - m.first + 1) + ' days') : ''}
         ${hasTT ? stat('Lines', fmtN(m.lines.size), [...byMode.entries()].map(([k, v]) => v + ' ' + modeLabel(k).toLowerCase()).join(', ')) : ''}
@@ -1240,7 +1250,7 @@
               return `<tr class="clickable" data-href="#/journey/${enc(J.id[d.i])}">
                 <td class="num mono">${T(t)}${d.last ? ' <span class="muted small">arr</span>' : ''}</td>
                 <td>${lineBadge(l)}</td>
-                <td>${esc(destText(m, d.p.pts[d.k].dest || d.p.dest))}</td>
+                <td>${esc(passDest(m, d.p, d.k))}</td>
                 <td class="mono small">${esc(J.jn[d.i])}</td>
               </tr>`;
             }).join('') || '<tr><td colspan="4" class="muted">No journeys on this date.</td></tr>'}</tbody>
@@ -1284,22 +1294,63 @@
         byQuay.get(a.quay).push(ssp);
       }
     }
+    // Journeys passing any of those stop points on the selected date.
+    const J = m.J;
+    const deps = [];
+    if (m.nJ) {
+      for (const [qid, list] of byQuay) {
+        for (const ssp of list) {
+          for (const d of departuresAt(m, ssp)) {
+            d.quay = qid;
+            deps.push(d);
+          }
+        }
+      }
+      deps.sort((a, b) => (a.dep !== null ? a.dep : a.arr) - (b.dep !== null ? b.dep : b.arr));
+    }
+    const quayLabel = (qid) => {
+      const qu = m.quays.get(qid) || {};
+      return qu.pub || qu.code || shortId(qid);
+    };
     el.innerHTML = `
       <div class="crumbs"><a href="#/stops?kind=sp">Stops</a> /</div>
       <div class="page-head"><h1>${esc(sp.name)}</h1><span class="sub mono">${esc(sp.code)}</span><span class="tag">${esc(sp.mode)}</span> ${xmlLink(sp.id, 'XML', 'StopPlace')}</div>
       <div class="grid grid-side">
-        <div class="card">
-          <h2>Quays</h2>
-          <div class="table-wrap tall"><table class="data">
-            <thead><tr><th>Quay</th><th>Code</th><th>Type</th><th>Stop points</th></tr></thead>
-            <tbody>${sp.quays.map((qid) => {
-              const qu = m.quays.get(qid) || {};
-              return `<tr><td class="mono small">${xmlLink(qid, esc(shortId(qid)), 'Quay')}${qu.pub ? ' ' + esc(qu.pub) : ''}</td><td class="mono">${esc(qu.code)}</td><td class="muted">${esc(qu.type)}</td><td>${(byQuay.get(qid) || []).map((s) => pointLink(m, s)).join(', ')}</td></tr>`;
-            }).join('')}</tbody>
-          </table></div>
+        <div class="stack">
+          <div class="card">
+            <h2>Quays</h2>
+            <div class="table-wrap mid"><table class="data">
+              <thead><tr><th>Quay</th><th>Code</th><th>Type</th><th>Stop points</th></tr></thead>
+              <tbody>${sp.quays.map((qid) => {
+                const qu = m.quays.get(qid) || {};
+                const list = byQuay.get(qid) || [];
+                // Some exports (enRoute) have one stop point per quay and pattern; list only a few.
+                const pts = list.length > 4 ? `<span class="muted">${fmtN(list.length)} stop points</span>` : list.map((x) => pointLink(m, x)).join(', ');
+                return `<tr><td class="mono small">${xmlLink(qid, esc(shortId(qid)), 'Quay')}${qu.pub ? ' ' + esc(qu.pub) : ''}</td><td class="mono">${esc(qu.code)}</td><td class="muted">${esc(qu.type)}</td><td class="wrap">${pts}</td></tr>`;
+              }).join('')}</tbody>
+            </table></div>
+          </div>
+          <div class="card"><div id="sp-map" class="map"></div></div>
         </div>
-        <div class="card"><div id="sp-map" class="map"></div></div>
+        ${m.nJ ? `<div class="card">
+          <h2>Passing on ${esc(fmtDate(state.date))} <span class="muted small">${fmtN(deps.length)}</span></h2>
+          <div class="table-wrap tall"><table class="data">
+            <thead><tr><th class="num">Time</th><th>Line</th><th>Destination</th><th>Quay</th><th>Journey</th></tr></thead>
+            <tbody>${deps.slice(0, 1500).map((d) => {
+              const l = m.lines.get(J.lineId[d.i]);
+              const t = d.dep !== null ? d.dep : d.arr;
+              return `<tr class="clickable" data-href="#/journey/${enc(J.id[d.i])}">
+                <td class="num mono">${T(t)}${d.last ? ' <span class="muted small">arr</span>' : ''}</td>
+                <td>${lineBadge(l)}</td>
+                <td>${esc(passDest(m, d.p, d.k))}</td>
+                <td class="mono small">${esc(quayLabel(d.quay))}</td>
+                <td class="mono small">${esc(J.jn[d.i])}</td>
+              </tr>`;
+            }).join('') || '<tr><td colspan="5" class="muted">No journeys on this date.</td></tr>'}</tbody>
+          </table></div>
+        </div>` : ''}
       </div>`;
+    bindRowLinks(el);
     const map = makeMap($('#sp-map', el));
     const b = [];
     for (const qid of sp.quays) {
