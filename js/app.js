@@ -1141,7 +1141,7 @@
     }
     const dest = destText(m, p.dest);
     card.innerHTML = `
-      <div class="card-head"><h2>Points of pattern <code>${esc(p.name || shortId(p.id))}</code></h2><span class="muted">${esc(p.dir)}${dest ? ' · to ' + esc(dest) : ''}</span><span class="spacer"></span>${xmlLink(p.id, 'XML', p.kind === 'dead' ? 'DeadRunJourneyPattern' : 'ServiceJourneyPattern')}</div>
+      <div class="card-head"><h2>Points of pattern <code>${esc(p.name || shortId(p.id))}</code></h2><span class="muted">${esc(p.dir)}${dest ? ' · to ' + esc(dest) : ''}</span><span class="spacer"></span>${p.fromCalls ? '<span class="muted small">made from the journeys\' calls</span>' : xmlLink(p.id, 'XML', p.kind === 'dead' ? 'DeadRunJourneyPattern' : 'ServiceJourneyPattern')}</div>
       <div class="table-wrap mid"><table class="data">
         <thead><tr><th class="num">#</th><th>Point</th><th>Code</th><th>Kind</th><th>Boarding</th><th>Wait point</th><th>Onward timing link</th><th class="num">Distance</th><th>Quay</th></tr></thead>
         <tbody>${p.pts.map((pt, k) => {
@@ -1256,7 +1256,7 @@
               ${J.kind[i] ? `<dt>Dead run type</dt><dd>${esc(J.kind[i])}</dd>` : ''}
               <dt>Departure</dt><dd>${T(J.dep[i])}${J.dep[i] >= 86400 ? ' <span class="muted">(next day)</span>' : ''}</dd>
               <dt>Pattern</dt><dd class="mono small">${p ? `<a href="#/line/${enc(J.lineId[i])}?p=${enc(p.id)}${p.kind === 'dead' ? '&dead=1' : ''}">${esc(p.name || shortId(p.id))}</a> ${esc(p.dir)}` : esc(J.pat[i])}</dd>
-              <dt>Passing times</dt><dd>${J.pt[i] ? 'from passingTimes' : `TimeDemandType ${xmlLink(J.tdt[i], esc(shortId(J.tdt[i])), 'TimeDemandType')}${tdt ? ` · ${tdt.run.size} run times, ${tdt.wait.size} wait times` : ' <span class="tag error">missing</span>'}`}${tmpl && tmpl.missing.length ? ` <span class="tag error">${tmpl.missing.length} run times missing</span>` : ''}</dd>
+              <dt>Passing times</dt><dd>${J.pt[i] ? (p && p.fromCalls ? 'from calls' : 'from passingTimes') : `TimeDemandType ${xmlLink(J.tdt[i], esc(shortId(J.tdt[i])), 'TimeDemandType')}${tdt ? ` · ${tdt.run.size} run times, ${tdt.wait.size} wait times` : ' <span class="tag error">missing</span>'}`}${tmpl && tmpl.missing.length ? ` <span class="tag error">${tmpl.missing.length} run times missing</span>` : ''}</dd>
               <dt>Validity</dt><dd>${cal.acs.map((a) => xmlLink(a, esc(shortId(a)), 'AvailabilityCondition')).join(', ') || '<span class="muted">none</span>'}</dd>
               ${cal.dts.length ? `<dt>Day types</dt><dd>${cal.dts.map((d) => { const dt = m.dayTypes.get(d); return xmlLink(d, esc(dt ? dt.name || dt.short || shortId(d) : shortId(d)), 'DayType') + (dt && dt.props ? ` <span class="muted small">${esc(dt.props)}</span>` : ''); }).join('<br>')}</dd>` : ''}
               <dt>Operating days</dt><dd>${fmtN(days.length)}${days.length ? ' · ' + esc(fmtShort(days[0])) + ' – ' + esc(fmtShort(days[days.length - 1])) : ''}</dd>

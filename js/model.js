@@ -705,11 +705,18 @@
           };
         });
       }
+      let pat = ref(n, 'ServiceJourneyPatternRef') || ref(n, 'DeadRunJourneyPatternRef') || ref(n, 'JourneyPatternRef');
+      const calls = kid(n, 'calls');
+      if (!pat && !pt && calls && calls.c) {
+        const r = this.takeCalls(n, calls);
+        pat = r.pat;
+        pt = r.pt;
+      }
       const dep = NX.parseTime(txt(n, 'DepartureTime'));
       J.id.push(id);
       J.jn.push(privCode(n, 'JourneyNumber') || txt(n, 'PublicCode'));
       J.dep.push(dep >= 0 ? dep + (+txt(n, 'DepartureDayOffset') || 0) * 86400 : -1);
-      J.pat.push(this.str(ref(n, 'ServiceJourneyPatternRef') || ref(n, 'DeadRunJourneyPatternRef') || ref(n, 'JourneyPatternRef')));
+      J.pat.push(this.str(pat));
       J.tdt.push(this.str(ref(n, 'TimeDemandTypeRef')));
       const dts = refs(n, 'dayTypes');
       const key = acs.join(' ') + '|' + dts.join(' ');
@@ -727,6 +734,68 @@
       J.pt.push(pt);
       J.name.push(txt(n, 'Name'));
       J.doc.push(this.docIndex);
+    }
+
+    // The Swiss profile lists a journey's stops as calls, without a journey pattern. Journeys of a line with the
+    // same stops, boarding and alighting share a pattern made from their calls; the call times become passing times.
+    takeCalls(n, calls) {
+      const cs = calls.c.filter((c) => c.n === 'Call');
+      if (cs.some((c) => attr(c, 'order'))) {
+        cs.sort((x, y) => (+attr(x, 'order') || 0) - (+attr(y, 'order') || 0));
+      }
+      const time = (x) => {
+        if (!x) {
+          return -1;
+        }
+        const t = NX.parseTime(txt(x, 'Time'));
+        return t >= 0 ? t + (+txt(x, 'DayOffset') || 0) * 86400 : -1;
+      };
+      const line = ref(n, 'LineRef') || ref(n, 'FlexibleLineRef');
+      const dir = txt(n, 'DirectionType');
+      const stops = cs.map((c) => {
+        const a = kid(c, 'Arrival');
+        const d = kid(c, 'Departure');
+        return {
+          ref: ref(c, 'ScheduledStopPointRef'),
+          a: a ? bool(txt(a, 'ForAlighting'), true) : false,
+          b: d ? bool(txt(d, 'ForBoarding'), true) : false,
+          dest: ref(c, 'DestinationDisplayRef'),
+          arr: time(a),
+          dep: time(d),
+        };
+      });
+      const key = line + '|' + dir + '|' + stops.map((s) => s.ref + (s.a ? '' : '-a') + (s.b ? '' : '-b') + (s.dest ? '>' + s.dest : '')).join(' ');
+      if (!this.callPatterns) {
+        this.callPatterns = new Map();
+      }
+      let id = this.callPatterns.get(key);
+      if (!id) {
+        id = this.str((line || 'calls') + '#' + (this.callPatterns.size + 1));
+        this.callPatterns.set(key, id);
+        this.patterns.set(id, {
+          id,
+          kind: 'service',
+          fromCalls: true,
+          name: '',
+          route: '',
+          line,
+          dir,
+          dest: (stops.find((s) => s.dest) || {}).dest || '',
+          pts: stops.map((s, k) => ({
+            id: this.str(id + '/' + (k + 1)),
+            ref: this.str(s.ref),
+            stop: true,
+            link: '',
+            wait: false,
+            b: s.b,
+            a: s.a,
+            dest: s.dest,
+            order: k + 1,
+          })),
+        });
+      }
+      const pts = this.patterns.get(id).pts;
+      return { pat: id, pt: stops.map((s, k) => ({ sp: pts[k].id, arr: s.arr, dep: s.dep })) };
     }
   }
   NX.Collector = Collector;

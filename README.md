@@ -28,6 +28,7 @@ Measured in Chrome on an M-series Mac:
 | Belgium: NMBS/SNCB (zip, 930 files) | 31 MB | 1.4 GB | under 40 s | ~310 MB |
 | Belgium: De Lijn (zip, 2,061 files) | 169 MB | 10.4 GB | ~110 s | ~740 MB (peak ~2.3 GB while reading) |
 | France: SNCF TGV, Intercités and TER (zip, 1 file) | 33 MB | 660 MB | ~16 s | — |
+| Switzerland: shared files + SBB IC/IR and Biel (8 of 525 files) | 10 MB | 357 MB | ~8 s | — |
 
 Finding one element's raw XML again takes 1–2 s; searching all elements of one type takes about 4 s.
 
@@ -75,6 +76,11 @@ Files you put in `input/` show up as sample buttons, read from the folder listin
   - **France (NeTEx-FR)**: the exports listed on [transport.data.gouv.fr](https://transport.data.gouv.fr/datasets?format=NeTEx).
     - SNCF's national file ([export-opendata-sncf-netex.zip](https://eu.ftp.opendatasoft.com/sncf/plandata/export-opendata-sncf-netex.zip)) puts its stop places in the same file and assigns stop points to them with `StopPlaceRef`.
     - The Qommute exports (such as the ZOU! trains) use the Belgian layout, but their DayTypeAssignments have no date, so their journeys run on no day.
+  - **Switzerland**: the national timetable on [opentransportdata.swiss](https://data.opentransportdata.swiss/en/dataset/timetablenetex_2026), one zip per timetable year.
+    - The zip holds shared RESOURCE, SITE, SERVICE, SERVICECALENDAR and COMMON files and 518 TIMETABLE files, one or more per operator; `Workflow/…_README.csv` says which lines are in which file.
+    - All of it is about 40 GB of XML, too much for a browser tab: load the shared files (COMMON, with only connections, can be left out) with the TIMETABLE files you want.
+    - Journeys list their stops as `calls`, without a journey pattern. Journeys of a line with the same stops share a pattern made from their calls, and the call times are their passing times.
+    - Stop points are platforms, so a journey that uses another platform gets its own pattern: SBB's IC8 has 950 patterns for 1,759 journeys.
 - **Coordinates**: RD (EPSG:28992) is converted to WGS84. WGS84 positions are also accepted.
 
 ## Views
