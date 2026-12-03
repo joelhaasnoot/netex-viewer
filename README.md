@@ -29,6 +29,7 @@ Measured in Chrome on an M-series Mac:
 | Belgium: De Lijn (zip, 2,061 files) | 169 MB | 10.4 GB | ~110 s | ~740 MB (peak ~2.3 GB while reading) |
 | France: SNCF TGV, Intercités and TER (zip, 1 file) | 33 MB | 660 MB | ~16 s | — |
 | Switzerland: shared files + SBB IC/IR and Biel (8 of 525 files) | 10 MB | 357 MB | ~8 s | — |
+| Germany: BVG U-Bahn + DB Fernverkehr (77 of 30,395 files) | 20 MB | 740 MB | ~9 s | — |
 
 Finding one element's raw XML again takes 1–2 s; searching all elements of one type takes about 4 s.
 
@@ -81,6 +82,10 @@ Files you put in `input/` show up as sample buttons, read from the folder listin
     - All of it is about 40 GB of XML, too much for a browser tab: load the shared files (COMMON, with only connections, can be left out) with the TIMETABLE files you want.
     - Journeys list their stops as `calls`, without a journey pattern. Journeys of a line with the same stops share a pattern made from their calls, and the call times are their passing times.
     - Stop points are platforms, so a journey that uses another platform gets its own pattern: SBB's IC8 has 950 patterns for 1,759 journeys.
+  - **Germany (EPIP)**: the national DELFI timetable, listed on [opendata-oepnv.de](https://www.opendata-oepnv.de/ht/de/organisation/delfi/startseite) behind a login; the file itself (`https://www.opendata-oepnv.de/fileadmin/datasets/delfi/<yyyymmdd>_fahrplaene_gesamtdeutschland.zip`) downloads without one.
+    - The zip is 2.1 GB and holds about 82 GB of XML: one self-contained file per line, in a folder per operator (`BVG_BVG_U/`, `DBDB_80____/` for DB Fernverkehr, …). Load the folders you want.
+    - Each line file repeats the stops it uses, so loading several gives many "ids defined more than once" warnings.
+    - The train or trip number is only in the keyList (`TripNr`, zero-padded); it is used as the journey number.
 - **Coordinates**: RD (EPSG:28992) is converted to WGS84. WGS84 positions are also accepted.
 
 ## Views

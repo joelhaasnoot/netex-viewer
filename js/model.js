@@ -714,7 +714,8 @@
       }
       const dep = NX.parseTime(txt(n, 'DepartureTime'));
       J.id.push(id);
-      J.jn.push(privCode(n, 'JourneyNumber') || txt(n, 'PublicCode'));
+      // The German (DELFI) export has the train or trip number only in the keyList, zero-padded (000540).
+      J.jn.push(privCode(n, 'JourneyNumber') || txt(n, 'PublicCode') || privCode(n, 'TripNr').replace(/^0+(?=\d)/, ''));
       J.dep.push(dep >= 0 ? dep + (+txt(n, 'DepartureDayOffset') || 0) * 86400 : -1);
       J.pat.push(this.str(pat));
       J.tdt.push(this.str(ref(n, 'TimeDemandTypeRef')));
