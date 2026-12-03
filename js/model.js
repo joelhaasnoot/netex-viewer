@@ -101,6 +101,17 @@
   function kids(n, name) {
     return n && n.c ? n.c.filter((c) => c.n === name) : [];
   }
+  // Calendar date of a NeTEx date or dateTime. A dateTime with a zone, such as 2026-11-29T23:00:00Z
+  // (midnight in Brussels), is rounded to the nearest day, since the local time zone is not known here.
+  function dateOf(s) {
+    if (s.length > 10 && /(Z|[+-]\d\d:?\d\d)$/.test(s)) {
+      const t = Date.parse(s);
+      if (isFinite(t)) {
+        return new Date(t + 43200000).toISOString().slice(0, 10);
+      }
+    }
+    return s.slice(0, 10);
+  }
   function path(n, p) {
     let cur = n;
     for (const part of p.split('/')) {
@@ -277,6 +288,18 @@
       this.calKeys = new Map();
       this.calList = [];
       this.docIndex = -1;
+      // One shared copy of each repeated reference. Some exports (enRoute, Belgium) use ids of several
+      // hundred characters, and every passing time would otherwise hold its own copy.
+      this.strs = new Map();
+    }
+
+    str(x) {
+      const v = this.strs.get(x);
+      if (v !== undefined) {
+        return v;
+      }
+      this.strs.set(x, x);
+      return x;
     }
 
     startDoc(name) {
@@ -346,7 +369,7 @@
     }
 
     take(n) {
-      const id = attr(n, 'id');
+      const id = this.str(attr(n, 'id'));
       const frame = this.frameStack.length ? this.frameStack[this.frameStack.length - 1] : null;
       switch (n.n) {
         case 'TypeOfFrameRef':
@@ -356,8 +379,8 @@
           break;
         case 'ValidBetween':
           if (frame) {
-            frame.from = txt(n, 'FromDate').slice(0, 10);
-            frame.to = txt(n, 'ToDate').slice(0, 10);
+            frame.from = dateOf(txt(n, 'FromDate'));
+            frame.to = dateOf(txt(n, 'ToDate'));
           }
           break;
         case 'PublicationTimestamp':
@@ -378,10 +401,10 @@
           for (const p of (kid(n, 'pointsInSequence') || {}).c || []) {
             const isStop = p.n === 'StopPointInJourneyPattern';
             pts.push({
-              id: attr(p, 'id'),
-              ref: isStop ? ref(p, 'ScheduledStopPointRef') : ref(p, 'TimingPointRef') || ref(p, 'ScheduledStopPointRef'),
+              id: this.str(attr(p, 'id')),
+              ref: this.str(isStop ? ref(p, 'ScheduledStopPointRef') : ref(p, 'TimingPointRef') || ref(p, 'ScheduledStopPointRef')),
               stop: isStop,
-              link: ref(p, 'OnwardTimingLinkRef'),
+              link: this.str(ref(p, 'OnwardTimingLinkRef')),
               wait: bool(txt(p, 'IsWaitPoint'), false),
               b: bool(txt(p, 'ForBoarding'), true),
               a: bool(txt(p, 'ForAlighting'), true),
@@ -441,11 +464,11 @@
           this.put(this.areas, id, { id, code: privCode(n, 'UserStopAreaCode') || privCode(n), name: txt(n, 'Name'), town: txt(n, 'TopographicPlaceView/Name') }, 'StopArea');
           break;
         case 'PassengerStopAssignment': {
-          const ssp = ref(n, 'ScheduledStopPointRef');
+          const ssp = this.str(ref(n, 'ScheduledStopPointRef'));
           if (this.psa.has(ssp)) {
             this.psaDup.push(ssp);
           }
-          this.psa.set(ssp, { quay: ref(n, 'QuayRef'), stopPlace: ref(n, 'StopPlaceRef') });
+          this.psa.set(ssp, { quay: this.str(ref(n, 'QuayRef')), stopPlace: this.str(ref(n, 'StopPlaceRef')) });
           break;
         }
         case 'TimingLink':
@@ -455,8 +478,11 @@
           this.put(this.rlinks, id, { id, from: ref(n, 'FromPointRef'), to: ref(n, 'ToPointRef'), dist: +txt(n, 'Distance') || 0, shape: lineString(n) }, 'RouteLink');
           break;
         case 'RoutePoint': {
+          // Only route points with a position are of use; enRoute exports have one per pattern stop.
           const ll = location(n);
-          this.put(this.rpoints, id, ll ? [ll[0], ll[1]] : null, 'RoutePoint');
+          if (ll) {
+            this.put(this.rpoints, id, [ll[0], ll[1]], 'RoutePoint');
+          }
           break;
         }
         case 'Route': {
@@ -475,7 +501,8 @@
             flexible: n.n === 'FlexibleLine',
             lpn: privCode(n, 'LinePlanningNumber'),
             name: txt(n, 'Name'),
-            pub: txt(n, 'PublicCode'),
+            // Belgian (enRoute) lines carry their number only as ShortName.
+            pub: txt(n, 'PublicCode') || txt(n, 'ShortName'),
             desc: txt(n, 'Description'),
             mode: txt(n, 'TransportMode'),
             sub: (path(n, 'TransportSubmode') && path(n, 'TransportSubmode').c && path(n, 'TransportSubmode').c[0].t.trim()) || '',
@@ -542,11 +569,12 @@
           break;
         }
         case 'DayTypeAssignment':
+          // Large exports (NMBS) have over a million of these; share the repeated strings.
           this.dtas.push({
-            dt: ref(n, 'DayTypeRef'),
-            date: txt(n, 'Date').slice(0, 10),
-            period: ref(n, 'OperatingPeriodRef') || ref(n, 'UicOperatingPeriodRef'),
-            day: ref(n, 'OperatingDayRef'),
+            dt: this.str(ref(n, 'DayTypeRef')),
+            date: this.str(dateOf(txt(n, 'Date'))),
+            period: this.str(ref(n, 'OperatingPeriodRef') || ref(n, 'UicOperatingPeriodRef')),
+            day: this.str(ref(n, 'OperatingDayRef')),
             avail: bool(txt(n, 'isAvailable') || txt(n, 'IsAvailable'), true),
           });
           break;
@@ -554,15 +582,15 @@
         case 'OperatingPeriod':
           this.put(this.opPeriods, id, {
             id,
-            from: txt(n, 'FromDate').slice(0, 10),
-            to: txt(n, 'ToDate').slice(0, 10),
+            from: dateOf(txt(n, 'FromDate')),
+            to: dateOf(txt(n, 'ToDate')),
             fromDay: ref(n, 'FromOperatingDayRef'),
             toDay: ref(n, 'ToOperatingDayRef'),
             bits: txt(n, 'ValidDayBits').replace(/\s+/g, ''),
           }, n.n);
           break;
         case 'OperatingDay':
-          this.put(this.opDays, id, { id, date: txt(n, 'CalendarDate').slice(0, 10) }, 'OperatingDay');
+          this.put(this.opDays, id, { id, date: dateOf(txt(n, 'CalendarDate')) }, 'OperatingDay');
           break;
         case 'Block':
           this.put(this.blocks, id, {
@@ -644,8 +672,8 @@
       }
       this.acs.set(id, {
         id,
-        from: txt(n, 'FromDate').slice(0, 10),
-        to: txt(n, 'ToDate').slice(0, 10),
+        from: dateOf(txt(n, 'FromDate')),
+        to: dateOf(txt(n, 'ToDate')),
         bits: txt(n, 'ValidDayBits').replace(/\s+/g, ''),
         avail: bool(txt(n, 'IsAvailable'), true),
       });
@@ -671,7 +699,7 @@
           const arr = NX.parseTime(txt(p, 'ArrivalTime'));
           const dep = NX.parseTime(txt(p, 'DepartureTime'));
           return {
-            sp: ref(p, 'StopPointInJourneyPatternRef') || ref(p, 'TimingPointInJourneyPatternRef') || ref(p, 'PointInJourneyPatternRef'),
+            sp: this.str(ref(p, 'StopPointInJourneyPatternRef') || ref(p, 'TimingPointInJourneyPatternRef') || ref(p, 'PointInJourneyPatternRef')),
             arr: arr >= 0 ? arr + ao * 86400 : -1,
             dep: dep >= 0 ? dep + doff * 86400 : -1,
           };
@@ -681,8 +709,8 @@
       J.id.push(id);
       J.jn.push(privCode(n, 'JourneyNumber') || txt(n, 'PublicCode'));
       J.dep.push(dep >= 0 ? dep + (+txt(n, 'DepartureDayOffset') || 0) * 86400 : -1);
-      J.pat.push(ref(n, 'ServiceJourneyPatternRef') || ref(n, 'DeadRunJourneyPatternRef') || ref(n, 'JourneyPatternRef'));
-      J.tdt.push(ref(n, 'TimeDemandTypeRef'));
+      J.pat.push(this.str(ref(n, 'ServiceJourneyPatternRef') || ref(n, 'DeadRunJourneyPatternRef') || ref(n, 'JourneyPatternRef')));
+      J.tdt.push(this.str(ref(n, 'TimeDemandTypeRef')));
       const dts = refs(n, 'dayTypes');
       const key = acs.join(' ') + '|' + dts.join(' ');
       let k = this.calKeys.get(key);
@@ -746,6 +774,32 @@
     const J = m.J;
     const n = J.id.length;
     m.nJ = n;
+    c.strs.clear();
+
+    // Stop points without a name or position (as in the Belgian enRoute exports) take them from their
+    // assigned quay or stop place. Some exports put a quay id in StopPlaceRef; read that as the quay.
+    for (const [ssp, a] of m.psa) {
+      if (!a.quay && a.stopPlace && !m.stopPlaces.has(a.stopPlace) && m.quays.has(a.stopPlace)) {
+        a.quay = a.stopPlace;
+        a.stopPlace = m.quays.get(a.quay).stopPlace || '';
+      }
+      const s = m.ssps.get(ssp);
+      if (!s) {
+        continue;
+      }
+      const q = m.quays.get(a.quay);
+      const sp = m.stopPlaces.get(a.stopPlace || (q ? q.stopPlace : ''));
+      if (!s.name) {
+        s.name = (q && q.name) || (sp && sp.name) || '';
+      }
+      if (!isFinite(s.lat)) {
+        const from = q && isFinite(q.lat) ? q : sp && isFinite(sp.lat) ? sp : null;
+        if (from) {
+          s.lat = from.lat;
+          s.lon = from.lon;
+        }
+      }
+    }
 
     // Index journeys by id.
     m.jIndex = new Map();

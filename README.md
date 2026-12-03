@@ -24,6 +24,9 @@ Measured in Chrome on an M-series Mac:
 |---|---|---|---|---|
 | ARR NL timetable + CHB (EPIAP) stop places | 16.7 + 3.3 MB | 634 + 88 MB | 9.1 s | ~200 MB |
 | WSF ferry | 54 kB | 54 kB | < 0.1 s | — |
+| Belgium: STIB/MIVB (zip, 90 files) | 19 MB | 0.9 GB | ~8 s | ~165 MB |
+| Belgium: NMBS/SNCB (zip, 930 files) | 31 MB | 1.4 GB | under 40 s | ~310 MB |
+| Belgium: De Lijn (zip, 2,061 files) | 169 MB | 10.4 GB | ~110 s | ~740 MB (peak ~2.3 GB while reading) |
 
 Finding one element's raw XML again takes 1–2 s; searching all elements of one type takes about 4 s.
 
@@ -47,7 +50,14 @@ Files you put in `input/` show up as sample buttons, read from the folder listin
   - A journey runs on a day when one of its AvailabilityConditions (IsAvailable true) has a `1` for that day in `ValidDayBits`, counted from FromDate.
   - Without validityConditions, its DayTypes decide. Each DayType contributes its DayTypeAssignments (dates, UicOperatingPeriods or OperatingDays); a DayType without assignments uses its DaysOfWeek over the frame validity.
 - **Stops**: ScheduledStopPoint, TimingPoint, StopArea and PassengerStopAssignment. StopPlace and Quay come from the CHB (EPIAP) export: the NeTEx export of the CHB that DOVA publishes (`NeTEx_DOVA_epiap_*.xml.gz`). Load it together with the timetable to resolve QuayRefs, or on its own to browse stop places. The CHB's own `ExportCHB_*.xml` and `PassengerStopAssignmentExportCHB_*.xml` are not NeTEx and are not read.
-- **Other profiles**: EPIP files, such as the Italian Trenitalia and FlixBus exports, also load. In these files the journey pattern names its line in a `RouteView`, and a line's operator may be under `additionalOperators`.
+- **Other profiles**:
+  - **Italy (EPIP)**: the Trenitalia and FlixBus exports. The journey pattern names its line in a `RouteView`, and a line's operator may be under `additionalOperators`.
+  - **Belgium**: the enRoute zips of STIB/MIVB, NMBS/SNCB, TEC and De Lijn, each a `stops.xml`, a `common.xml` and one file per line.
+    - Stop points have no name or position of their own; they take them from the quay in their PassengerStopAssignment, which these files put in `StopPlaceRef`.
+    - Lines are numbered by `ShortName`.
+    - Calendar dates are UTC (`2026-11-29T23:00:00Z` is 30 November in Brussels), so dateTimes with a zone are rounded to the nearest day.
+    - The ids run to several hundred characters, so repeated references are stored once.
+    - The national Stop Place Register (`spr-stopplaces.zip`) loads as stop places only.
 - **Coordinates**: RD (EPSG:28992) is converted to WGS84. WGS84 positions are also accepted.
 
 ## Views
@@ -61,7 +71,8 @@ Files you put in `input/` show up as sample buttons, read from the folder listin
 - **Journey**: passing times with run and wait times, validity and day types, operating days, the block with its other journeys, the vehicle type, and a map.
 - **Stops** → **stop**:
   - scheduled stop points, timing points and stop places;
-  - on a stop page, the journeys passing on the selected date, and its quay and stop place.
+  - on a stop page, the journeys passing on the selected date, and its quay and stop place;
+  - on a stop place page, the journeys passing any of its quays on the selected date. Where there is no DestinationDisplay, the destination is the last stop.
 - **Calendar**: service journeys per day; click a day to select it. Also lists the AvailabilityConditions and DayTypes.
 - **Map**: all stop points or stop places, optionally with every RouteLink.
 - **Elements**: every element name with its count. Pick one to stream the files and show examples, optionally filtered by text. Any `ref` in the XML links to the referenced element.
