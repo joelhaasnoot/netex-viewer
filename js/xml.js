@@ -84,7 +84,7 @@
       this.buf = buf;
       const used = this.scan(buf);
       if (this.cap && this.capStart >= 0) {
-        this.cap.push(buf.slice(this.capStart, used));
+        this.keep(buf, this.capStart, used);
         this.capStart = 0;
       }
       this.base += used;
@@ -94,28 +94,49 @@
       this.buf = null;
     }
 
-    // Start copying raw bytes from position lt of the current buffer.
-    startCapture(lt) {
+    // Start copying raw bytes from position lt of the current buffer, keeping at most max bytes.
+    // A whole frame or PublicationDelivery can be larger than the longest string a browser can hold
+    // (about 512 MB in Chrome, "Invalid string length"), so only its start is kept.
+    startCapture(lt, max) {
       this.cap = [];
       this.capStart = lt;
+      this.capLen = 0;
+      this.capTotal = 0;
+      this.capMax = max || Infinity;
     }
 
-    // Stop copying at position end (exclusive) of the current buffer; returns the captured text.
-    endCapture(end) {
-      this.cap.push(this.buf.slice(this.capStart, end));
-      let len = 0;
-      for (const p of this.cap) {
-        len += p.length;
+    keep(buf, s, e) {
+      this.capTotal += e - s;
+      const room = this.capMax - this.capLen;
+      if (room > 0) {
+        const piece = buf.slice(s, Math.min(e, s + room));
+        this.cap.push(piece);
+        this.capLen += piece.length;
       }
-      const all = new Uint8Array(len);
+    }
+
+    // Stop copying at position end (exclusive) of the current buffer. Returns the captured text, the
+    // element's full size in bytes, and whether the text was cut short.
+    endCapture(end) {
+      this.keep(this.buf, this.capStart, end);
+      let all = new Uint8Array(this.capLen);
       let o = 0;
       for (const p of this.cap) {
         all.set(p, o);
         o += p.length;
       }
+      const truncated = this.capTotal > this.capLen;
+      if (truncated) {
+        // End at a line break rather than in the middle of a tag or character.
+        const nl = all.lastIndexOf(10);
+        if (nl > all.length / 2) {
+          all = all.subarray(0, nl);
+        }
+      }
+      const bytes = this.capTotal;
       this.cap = null;
       this.capStart = -1;
-      return utf8.decode(all);
+      return { xml: utf8.decode(all), bytes, truncated };
     }
 
     name(buf, s, e) {
@@ -575,7 +596,7 @@
           }
           capturing = true;
           depth = 1;
-          sc.startCapture(lt);
+          sc.startCapture(lt, opts.maxBytes);
           if (self) {
             depth = 1; // close follows immediately
           }
@@ -589,10 +610,10 @@
             return;
           }
           capturing = false;
-          const xml = sc.endCapture(gt + 1);
+          const c = sc.endCapture(gt + 1);
           total++;
-          if (!needle || xml.toLowerCase().includes(needle)) {
-            found.push({ doc: doc.name, xml });
+          if (!needle || c.xml.toLowerCase().includes(needle)) {
+            found.push({ doc: doc.name, xml: c.xml, bytes: c.bytes, truncated: c.truncated });
             if (found.length >= limit) {
               sc.stopped = true;
             }

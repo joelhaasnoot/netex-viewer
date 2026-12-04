@@ -3,6 +3,9 @@
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => [...(el || document).querySelectorAll(s)];
 
+  // Largest element shown in full when streaming the files for raw XML (bytes).
+  const SHOW_MAX = 1 << 20;
+
   const SAMPLES = [
     'input/NeTEx_WSF_WSF_20261006_20261006.xml',
     'input/NeTEx_ARR_NL_20261129_20261129_1404.xml.gz',
@@ -351,7 +354,7 @@
       list.hidden = true;
       const err = $('#error');
       err.hidden = false;
-      err.textContent = 'Could not read the files: ' + (e && e.message ? e.message : e);
+      err.textContent = 'Could not read the files: ' + explainError(e);
     }
   }
 
@@ -1500,7 +1503,7 @@
     let lastDoc = null;
     target.innerHTML = `<div class="progress-inline"><div class="spinner"></div><span class="ptext">Streaming the files…</span><button class="btn" id="cancel">Cancel</button></div>`;
     $('#cancel', target).addEventListener('click', () => ctl.abort());
-    NX.findRaw(state.docs, Object.assign({}, opts, {
+    NX.findRaw(state.docs, Object.assign({ maxBytes: SHOW_MAX }, opts, {
       signal: ctl.signal,
       onProgress: (doc, read, xml, n) => {
         if (lastDoc !== doc) {
@@ -1520,8 +1523,29 @@
       }
       onDone(r, ctl.signal.aborted, Math.round(performance.now() - t0));
     }).catch((e) => {
-      target.innerHTML = '<div class="error">' + esc(e.message) + '</div>';
+      console.error(e);
+      target.innerHTML = '<div class="error">' + esc(explainError(e)) + '</div>';
     });
+  }
+
+  // What the browser says is short ("Invalid string length"); say what it means here.
+  function explainError(e) {
+    const msg = e && e.message ? e.message : String(e);
+    if (e instanceof RangeError && /string length/i.test(msg)) {
+      return 'The browser cannot hold this much text at once (' + msg + '). A browser string holds at most about 512 MB, and this part of the files is larger. Choose a smaller element, or load fewer files.';
+    }
+    if (e instanceof RangeError && /array buffer allocation|allocation failed/i.test(msg)) {
+      return 'The browser ran out of memory (' + msg + '). Load fewer or smaller files, or close other tabs.';
+    }
+    return msg;
+  }
+
+  // When an element is larger than SHOW_MAX, only its start is shown: say so, and how to see the rest.
+  function truncNote(f, name) {
+    if (!f.truncated) {
+      return '';
+    }
+    return `<div class="trunc-note"><span class="tag warn">cut short</span> This <code>${esc(name)}</code> is ${esc(fmtBytes(f.bytes))} of XML, too much to show in the browser, so only the first ${esc(fmtBytes(SHOW_MAX))} is shown (and copied). To see a part of it in full, choose an element inside it: <a href="#/elements?v=tree&e=${enc(name)}">the Tree view</a> shows what it contains.</div>`;
   }
 
   function viewXml(el, args) {
@@ -1540,7 +1564,7 @@
         return;
       }
       const f = r.found[0];
-      out.innerHTML = `<div class="card-head"><span class="muted small">${esc(f.doc)} · found in ${(ms / 1000).toFixed(1)} s</span><span class="spacer"></span><button class="btn" id="copy">Copy</button></div><pre class="xml">${highlightXml(f.xml)}</pre>`;
+      out.innerHTML = `<div class="card-head"><span class="muted small">${esc(f.doc)} · found in ${(ms / 1000).toFixed(1)} s</span><span class="spacer"></span><button class="btn" id="copy">Copy</button></div>${truncNote(f, name)}<pre class="xml">${highlightXml(f.xml)}</pre>`;
       $('#copy', out).addEventListener('click', () => navigator.clipboard && navigator.clipboard.writeText(f.xml));
     });
   }
@@ -1682,7 +1706,7 @@
         r.found.map((f) => {
           const idm = /\bid="([^"]+)"/.exec(f.xml.slice(0, 400));
           const link = idm ? viewerLink(m, sel, idm[1]) : '';
-          return `<div class="xml-item">${idm ? `<div class="card-head"><span class="mono small">${esc(idm[1])}</span><span class="spacer"></span>${link ? `<a class="small" href="${link}">Open in viewer</a>` : ''}</div>` : ''}<pre class="xml">${highlightXml(f.xml)}</pre></div>`;
+          return `<div class="xml-item">${idm ? `<div class="card-head"><span class="mono small">${esc(idm[1])}</span><span class="spacer"></span>${link ? `<a class="small" href="${link}">Open in viewer</a>` : ''}</div>` : ''}${truncNote(f, sel)}<pre class="xml">${highlightXml(f.xml)}</pre></div>`;
         }).join('');
     });
   }

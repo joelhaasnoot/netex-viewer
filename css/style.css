@@ -389,3 +389,6 @@ button[disabled] { opacity: .5; cursor: default; }
 .tree summary .caret::before { content: '▸'; }
 .tree details[open] > summary .caret::before { content: '▾'; }
 .tree-kids { margin-left: 7px; padding-left: 4px; border-left: 1px solid var(--border); }
+
+.trunc-note { margin: 0 0 8px; font-size: 13px; color: var(--text-2); }
+.trunc-note .tag { margin-right: 4px; }
