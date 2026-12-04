@@ -27,6 +27,8 @@ Measured in Chrome on an M-series Mac:
 | Belgium: STIB/MIVB (zip, 90 files) | 19 MB | 0.9 GB | ~8 s | ~165 MB |
 | Belgium: NMBS/SNCB (zip, 930 files) | 31 MB | 1.4 GB | under 40 s | ~310 MB |
 | Belgium: De Lijn (zip, 2,061 files) | 169 MB | 10.4 GB | ~110 s | ~740 MB (peak ~2.3 GB while reading) |
+| Norway: Ruter (Oslo) + NSR stop places | 101 + 38 MB | 1.35 + 0.4 GB | ~40 s | ~200 MB |
+| Finland: rail (Fintraffic) | 1.7 MB | 42 MB | ~3 s | — |
 
 Finding one element's raw XML again takes 1–2 s; searching all elements of one type takes about 4 s.
 
@@ -49,6 +51,7 @@ Files you put in `input/` show up as sample buttons, read from the folder listin
 - **Calendar**:
   - A journey runs on a day when one of its AvailabilityConditions (IsAvailable true) has a `1` for that day in `ValidDayBits`, counted from FromDate.
   - Without validityConditions, its DayTypes decide. Each DayType contributes its DayTypeAssignments (dates, UicOperatingPeriods or OperatingDays); a DayType without assignments uses its DaysOfWeek over the frame validity.
+  - Without either, it runs on the OperatingDays of its DatedServiceJourneys (Nordic profile), except those with ServiceAlteration `cancellation` or `replaced`.
 - **Stops**: ScheduledStopPoint, TimingPoint, StopArea and PassengerStopAssignment. StopPlace and Quay come from the CHB (EPIAP) export: the NeTEx export of the CHB that DOVA publishes (`NeTEx_DOVA_epiap_*.xml.gz`). Load it together with the timetable to resolve QuayRefs, or on its own to browse stop places. The CHB's own `ExportCHB_*.xml` and `PassengerStopAssignmentExportCHB_*.xml` are not NeTEx and are not read.
 - **Other profiles**:
   - **Italy (EPIP)**: the Trenitalia and FlixBus exports. The journey pattern names its line in a `RouteView`, and a line's operator may be under `additionalOperators`.
@@ -58,6 +61,12 @@ Files you put in `input/` show up as sample buttons, read from the folder listin
     - Calendar dates are UTC (`2026-11-29T23:00:00Z` is 30 November in Brussels), so dateTimes with a zone are rounded to the nearest day.
     - The ids run to several hundred characters, so repeated references are stored once.
     - The national Stop Place Register (`spr-stopplaces.zip`) loads as stop places only.
+  - **Nordic profile**: Norway, Finland and Sweden.
+    - Norway: Entur publishes one zip per operator and a national one (`rb_<code>-aggregated-netex.zip`, listed at `https://storage.googleapis.com/storage/v1/b/marduk-production/o?prefix=outbound/netex/`), plus the NSR stop places (`https://storage.googleapis.com/marduk-production/tiamat/Current_latest.zip`). Load the stop places with a timetable to resolve its quays.
+    - Finland: Fintraffic's rail timetable, `https://rata.digitraffic.fi/api/v1/netex/FTR-netex.zip` (CORS allowed). Its quays are in the Finnish stop register (`FSR:Quay:…`), which is not in the zip, so stops have no position.
+    - Sweden: Trafiklab's NeTEx needs an API key.
+    - Each operator has a `_<code>_shared_data.xml` and one file per line.
+    - Journeys have no DepartureTime: the first passing time is used. The train number is a PrivateCode without a type; one that is a number is used as the journey number.
 - **Coordinates**: RD (EPSG:28992) is converted to WGS84. WGS84 positions are also accepted.
 
 ## Views

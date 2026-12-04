@@ -42,6 +42,9 @@
     date: '',
     maps: [],
     abort: null,
+    // Elements view: open/closed tree branches by path, and where the list was scrolled.
+    treeOpen: new Map(),
+    elScroll: 0,
   };
 
   // ---------- helpers ----------
@@ -942,6 +945,7 @@
               <dt>Pattern</dt><dd class="mono small">${p ? `<a href="#/line/${enc(J.lineId[i])}?p=${enc(p.id)}${p.kind === 'dead' ? '&dead=1' : ''}">${esc(p.name || shortId(p.id))}</a> ${esc(p.dir)}` : esc(J.pat[i])}</dd>
               <dt>Passing times</dt><dd>${J.pt[i] ? 'from passingTimes' : `TimeDemandType ${xmlLink(J.tdt[i], esc(shortId(J.tdt[i])), 'TimeDemandType')}${tdt ? ` · ${tdt.run.size} run times, ${tdt.wait.size} wait times` : ' <span class="tag error">missing</span>'}`}${tmpl && tmpl.missing.length ? ` <span class="tag error">${tmpl.missing.length} run times missing</span>` : ''}</dd>
               <dt>Validity</dt><dd>${cal.acs.map((a) => xmlLink(a, esc(shortId(a)), 'AvailabilityCondition')).join(', ') || '<span class="muted">none</span>'}</dd>
+              ${cal.ops ? `<dt>Dated journeys</dt><dd>${fmtN(cal.ops.length)} DatedServiceJourneys on OperatingDays</dd>` : ''}
               ${cal.dts.length ? `<dt>Day types</dt><dd>${cal.dts.map((d) => { const dt = m.dayTypes.get(d); return xmlLink(d, esc(dt ? dt.name || dt.short || shortId(d) : shortId(d)), 'DayType') + (dt && dt.props ? ` <span class="muted small">${esc(dt.props)}</span>` : ''); }).join('<br>')}</dd>` : ''}
               <dt>Operating days</dt><dd>${fmtN(days.length)}${days.length ? ' · ' + esc(fmtShort(days[0])) + ' – ' + esc(fmtShort(days[days.length - 1])) : ''}</dd>
               ${blk ? `<dt>Block</dt><dd>${xmlLink(blk.id, esc(blk.code), 'Block')} · ${T(blk.start)}–${T(blk.end)} · ${blk.journeys.length} journeys</dd>` : ''}
@@ -1230,7 +1234,7 @@
             <dl class="kv">
               <dt>Id</dt><dd class="mono small">${esc(s.id)}</dd>
               ${area ? `<dt>Stop area</dt><dd>${esc(area.name)} <span class="muted mono">${esc(area.code)}</span>${area.town ? ' · ' + esc(area.town) : ''}</dd>` : ''}
-              ${psa ? `<dt>Quay</dt><dd class="mono small">${quay ? `<a href="#/stopplace/${enc(quay.stopPlace)}">${esc(psa.quay)}</a>` : esc(psa.quay) + (m.quays.size ? ' <span class="muted">(not in the loaded CHB (EPIAP) file)</span>' : ' <span class="muted">(no stop places loaded: add the CHB (EPIAP) export, <code>NeTEx_DOVA_epiap_*.xml.gz</code>)</span>')}</dd>` : ''}
+              ${psa ? `<dt>Quay</dt><dd class="mono small">${quay ? `<a href="#/stopplace/${enc(quay.stopPlace)}">${esc(psa.quay)}</a>` : esc(psa.quay) + (m.quays.size ? ' <span class="muted">(not in the loaded stop places files)</span>' : ' <span class="muted">(no stop places loaded: add the national stop places export, such as the CHB (EPIAP) export <code>NeTEx_DOVA_epiap_*.xml.gz</code> in the Netherlands)</span>')}</dd>` : ''}
               ${sp ? `<dt>Stop place</dt><dd><a href="#/stopplace/${enc(sp.id)}">${esc(sp.name)}</a> <span class="muted">${esc(quay.type)}</span></dd>` : ''}
               ${zones.length ? `<dt>Tariff zones</dt><dd class="mono small">${zones.map((z) => esc(shortId(z))).join(', ')}</dd>` : ''}
               <dt>Coordinates</dt><dd class="mono small">${isFinite(s.lat) ? s.lat.toFixed(6) + ', ' + s.lon.toFixed(6) : '<span class="tag warn">none</span>'}</dd>
@@ -1541,18 +1545,88 @@
     });
   }
 
+  // Element nesting as found in the files. With a filter, only branches leading to a matching name are
+  // shown (a match keeps its whole subtree). Branches open by default down to the frames, and always on
+  // the way to the selected element or a match; otherwise the reader's last open/close wins.
+  function elementTree(root, sel, filter, href) {
+    const DEFAULT_DEPTH = 4;
+    const selMemo = new Map();
+    const hasSel = (n) => {
+      if (selMemo.has(n)) {
+        return selMemo.get(n);
+      }
+      let h = false;
+      if (n.k) {
+        for (const c of n.k.values()) {
+          if (c.n === sel || hasSel(c)) {
+            h = true;
+          }
+        }
+      }
+      selMemo.set(n, h);
+      return h;
+    };
+    const walk = (n, depth, path, inMatch) => {
+      if (!n.k) {
+        return '';
+      }
+      let out = '';
+      for (const c of n.k.values()) {
+        const p = path + '/' + c.n;
+        const self = !filter || c.n.toLowerCase().includes(filter);
+        const kids = walk(c, depth + 1, p, inMatch || self);
+        if (!inMatch && !self && !kids) {
+          continue;
+        }
+        const row = `<span class="caret"></span><a href="${href(c.n)}" title="${esc(c.n)}">${esc(c.n)}</a><span class="n">${fmtN(c.c)}</span>`;
+        const cls = c.n === sel ? ' active' : '';
+        if (!kids) {
+          out += `<div class="tree-row${cls}">${row}</div>`;
+          continue;
+        }
+        const leadsToMatch = filter && !inMatch && !self;
+        const stored = state.treeOpen.get(p);
+        const open = leadsToMatch || (sel && hasSel(c)) || (stored !== undefined ? stored : !filter && depth < DEFAULT_DEPTH);
+        out += `<details data-p="${esc(p)}"${open ? ' open' : ''}><summary class="tree-row${cls}">${row}</summary><div class="tree-kids">${kids}</div></details>`;
+      }
+      return out;
+    };
+    return walk(root, 0, '', false);
+  }
+
   function viewElements(el, _, q) {
     const m = state.m;
     const sel = q.get('e') || '';
     const text = q.get('t') || '';
     const filter = (q.get('q') || '').toLowerCase();
-    const items = [...m.counts.entries()].filter(([k]) => !filter || k.toLowerCase().includes(filter)).sort((a, b) => b[1] - a[1]);
+    let mode = q.get('v');
+    if (mode !== 'tree' && mode !== 'list') {
+      try {
+        mode = localStorage.getItem('netex-viewer.elements') === 'tree' ? 'tree' : 'list';
+      } catch (e) {
+        mode = 'list';
+      }
+    }
+    const href = (k) => '#/elements?e=' + enc(k) + (filter ? '&q=' + enc(filter) : '') + (q.get('v') ? '&v=' + mode : '');
+    let listHtml;
+    if (mode === 'tree') {
+      listHtml = `<div class="tree el-list" id="el-list">${elementTree(m.tree, sel, filter, href) || '<div class="muted small">No match.</div>'}</div>`;
+    } else {
+      const items = [...m.counts.entries()].filter(([k]) => !filter || k.toLowerCase().includes(filter)).sort((a, b) => b[1] - a[1]);
+      listHtml = `<div class="table-list el-list" id="el-list">${items.map(([k, v]) => `<a href="${href(k)}" class="${k === sel ? 'active' : ''}"><span>${esc(k)}</span><span class="n">${fmtN(v)}</span></a>`).join('')}</div>`;
+    }
     el.innerHTML = `
       <div class="page-head"><h1>Elements</h1><span class="sub">${fmtN(m.counts.size)} element names. Pick one to stream the files and show examples.</span></div>
       <div class="tables-layout">
         <div>
-          <input class="search" id="q" placeholder="Filter" value="${esc(q.get('q') || '')}" style="width:100%;min-width:0;margin-bottom:8px">
-          <div class="table-list">${items.map(([k, v]) => `<a href="#/elements?e=${enc(k)}${filter ? '&q=' + enc(filter) : ''}" class="${k === sel ? 'active' : ''}"><span>${esc(k)}</span><span class="n">${fmtN(v)}</span></a>`).join('')}</div>
+          <div class="el-tools">
+            <input class="search" id="q" placeholder="Filter" value="${esc(q.get('q') || '')}">
+            <div class="seg" role="group" aria-label="Element list layout">
+              <button type="button" data-v="list" class="${mode === 'list' ? 'on' : ''}" title="Element names by count">List</button>
+              <button type="button" data-v="tree" class="${mode === 'tree' ? 'on' : ''}" title="Elements nested as they occur in the files">Tree</button>
+            </div>
+          </div>
+          ${listHtml}
         </div>
         <div>
           ${sel ? `<div class="card">
@@ -1566,6 +1640,35 @@
         </div>
       </div>`;
     bindSearch($('#q', el), (v) => setQuery({ q: v }));
+    $$('[data-v]', el).forEach((b) => b.addEventListener('click', () => {
+      const v = b.getAttribute('data-v');
+      try {
+        localStorage.setItem('netex-viewer.elements', v);
+      } catch (e) {
+        // Storage may be unavailable; the layout is just not remembered.
+      }
+      state.elScroll = 0;
+      setQuery({ v });
+    }));
+    const list = $('#el-list', el);
+    list.scrollTop = state.elScroll;
+    const act = $('.active', list);
+    if (act) {
+      const lr = list.getBoundingClientRect();
+      const ar = act.getBoundingClientRect();
+      if (ar.top < lr.top || ar.bottom > lr.bottom) {
+        list.scrollTop += ar.top - lr.top - lr.height / 3;
+      }
+    }
+    list.addEventListener('scroll', () => {
+      state.elScroll = list.scrollTop;
+    });
+    // toggle does not bubble; listen in the capture phase.
+    list.addEventListener('toggle', (e) => {
+      if (e.target.dataset && e.target.dataset.p) {
+        state.treeOpen.set(e.target.dataset.p, e.target.open);
+      }
+    }, true);
     if (!sel) {
       return;
     }
