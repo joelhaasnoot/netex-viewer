@@ -227,6 +227,7 @@
     'Operator', 'Authority',
     'AvailabilityCondition',
     'DayType', 'DayTypeAssignment', 'UicOperatingPeriod', 'OperatingPeriod', 'OperatingDay',
+    'DatedServiceJourney',
     'Block',
     'Notice', 'NoticeAssignment',
     'VehicleType',
@@ -244,6 +245,9 @@
       this.wantText = false;
       this.counts = new Map();
       this.stack = [];
+      // Element nesting as found in the files: one node per distinct path, with its count.
+      this.tree = { n: '', c: 0, k: null };
+      this.tstack = [this.tree];
       this.node = null; // current captured node
       this.nodes = []; // captured node stack
       this.doc = null;
@@ -272,6 +276,7 @@
       this.dtas = [];
       this.opPeriods = new Map();
       this.opDays = new Map();
+      this.dsjs = []; // DatedServiceJourney: { sj, day, run }
       this.blocks = new Map();
       this.notices = new Map();
       this.noticeAsg = [];
@@ -306,11 +311,20 @@
       this.doc = name;
       this.docIndex++;
       this.stack.length = 0;
+      this.tstack.length = 1;
       this.frameStack.length = 0;
     }
 
     open(name, sc, as, ae, self) {
       this.counts.set(name, (this.counts.get(name) || 0) + 1);
+      const tp = this.tstack[this.tstack.length - 1];
+      let tn = tp.k ? tp.k.get(name) : undefined;
+      if (!tn) {
+        tn = { n: name, c: 0, k: null };
+        (tp.k || (tp.k = new Map())).set(name, tn);
+      }
+      tn.c++;
+      this.tstack.push(tn);
       const parent = this.stack.length ? this.stack[this.stack.length - 1] : '';
       this.stack.push(name);
       if (this.node) {
@@ -342,6 +356,9 @@
 
     close(name) {
       this.stack.pop();
+      if (this.tstack.length > 1) {
+        this.tstack.pop();
+      }
       if (this.node) {
         if (this.nodes.length) {
           this.node = this.nodes.pop();
@@ -592,6 +609,16 @@
         case 'OperatingDay':
           this.put(this.opDays, id, { id, date: dateOf(txt(n, 'CalendarDate')) }, 'OperatingDay');
           break;
+        case 'DatedServiceJourney': {
+          // Nordic profile: one per journey and day. A cancelled or replaced one does not run that day.
+          const alt = txt(n, 'ServiceAlteration');
+          this.dsjs.push({
+            sj: this.str(ref(n, 'ServiceJourneyRef')),
+            day: this.str(ref(n, 'OperatingDayRef')),
+            run: alt !== 'cancellation' && alt !== 'replaced',
+          });
+          break;
+        }
         case 'Block':
           this.put(this.blocks, id, {
             id,
@@ -705,11 +732,27 @@
           };
         });
       }
-      const dep = NX.parseTime(txt(n, 'DepartureTime'));
+      let pat = ref(n, 'ServiceJourneyPatternRef') || ref(n, 'DeadRunJourneyPatternRef') || ref(n, 'JourneyPatternRef');
+      const calls = kid(n, 'calls');
+      if (!pat && !pt && calls && calls.c) {
+        const r = this.takeCalls(n, calls);
+        pat = r.pat;
+        pt = r.pt;
+      }
+      let dep = NX.parseTime(txt(n, 'DepartureTime'));
+      if (dep >= 0) {
+        dep += (+txt(n, 'DepartureDayOffset') || 0) * 86400;
+      } else if (pt && pt.length) {
+        // The Nordic profile gives no DepartureTime: take it from the first passing time.
+        dep = pt[0].dep >= 0 ? pt[0].dep : pt[0].arr;
+      }
       J.id.push(id);
-      J.jn.push(privCode(n, 'JourneyNumber') || txt(n, 'PublicCode'));
-      J.dep.push(dep >= 0 ? dep + (+txt(n, 'DepartureDayOffset') || 0) * 86400 : -1);
-      J.pat.push(this.str(ref(n, 'ServiceJourneyPatternRef') || ref(n, 'DeadRunJourneyPatternRef') || ref(n, 'JourneyPatternRef')));
+      // The German (DELFI) export has the train or trip number only in the keyList, zero-padded (000540).
+      // The Nordic profile has it as a PrivateCode without a type; only a number is taken (SNCF's is a letter).
+      const pc = privCode(n);
+      J.jn.push(privCode(n, 'JourneyNumber') || txt(n, 'PublicCode') || privCode(n, 'TripNr').replace(/^0+(?=\d)/, '') || (/^\d+$/.test(pc) ? pc : ''));
+      J.dep.push(dep >= 0 ? dep : -1);
+      J.pat.push(this.str(pat));
       J.tdt.push(this.str(ref(n, 'TimeDemandTypeRef')));
       const dts = refs(n, 'dayTypes');
       const key = acs.join(' ') + '|' + dts.join(' ');
@@ -728,6 +771,68 @@
       J.name.push(txt(n, 'Name'));
       J.doc.push(this.docIndex);
     }
+
+    // The Swiss profile lists a journey's stops as calls, without a journey pattern. Journeys of a line with the
+    // same stops, boarding and alighting share a pattern made from their calls; the call times become passing times.
+    takeCalls(n, calls) {
+      const cs = calls.c.filter((c) => c.n === 'Call');
+      if (cs.some((c) => attr(c, 'order'))) {
+        cs.sort((x, y) => (+attr(x, 'order') || 0) - (+attr(y, 'order') || 0));
+      }
+      const time = (x) => {
+        if (!x) {
+          return -1;
+        }
+        const t = NX.parseTime(txt(x, 'Time'));
+        return t >= 0 ? t + (+txt(x, 'DayOffset') || 0) * 86400 : -1;
+      };
+      const line = ref(n, 'LineRef') || ref(n, 'FlexibleLineRef');
+      const dir = txt(n, 'DirectionType');
+      const stops = cs.map((c) => {
+        const a = kid(c, 'Arrival');
+        const d = kid(c, 'Departure');
+        return {
+          ref: ref(c, 'ScheduledStopPointRef'),
+          a: a ? bool(txt(a, 'ForAlighting'), true) : false,
+          b: d ? bool(txt(d, 'ForBoarding'), true) : false,
+          dest: ref(c, 'DestinationDisplayRef'),
+          arr: time(a),
+          dep: time(d),
+        };
+      });
+      const key = line + '|' + dir + '|' + stops.map((s) => s.ref + (s.a ? '' : '-a') + (s.b ? '' : '-b') + (s.dest ? '>' + s.dest : '')).join(' ');
+      if (!this.callPatterns) {
+        this.callPatterns = new Map();
+      }
+      let id = this.callPatterns.get(key);
+      if (!id) {
+        id = this.str((line || 'calls') + '#' + (this.callPatterns.size + 1));
+        this.callPatterns.set(key, id);
+        this.patterns.set(id, {
+          id,
+          kind: 'service',
+          fromCalls: true,
+          name: '',
+          route: '',
+          line,
+          dir,
+          dest: (stops.find((s) => s.dest) || {}).dest || '',
+          pts: stops.map((s, k) => ({
+            id: this.str(id + '/' + (k + 1)),
+            ref: this.str(s.ref),
+            stop: true,
+            link: '',
+            wait: false,
+            b: s.b,
+            a: s.a,
+            dest: s.dest,
+            order: k + 1,
+          })),
+        });
+      }
+      const pts = this.patterns.get(id).pts;
+      return { pat: id, pt: stops.map((s, k) => ({ sp: pts[k].id, arr: s.arr, dep: s.dep })) };
+    }
   }
   NX.Collector = Collector;
 
@@ -738,6 +843,7 @@
     const m = {
       docs,
       counts: c.counts,
+      tree: c.tree,
       frames: c.frames,
       pub: c.pub,
       lines: c.lines,
@@ -760,6 +866,7 @@
       dtas: c.dtas,
       opPeriods: c.opPeriods,
       opDays: c.opDays,
+      dsjs: c.dsjs,
       blocks: c.blocks,
       notices: c.notices,
       vehicleTypes: c.vehicleTypes,
@@ -900,6 +1007,12 @@
       p.d1 = NX.dayNum(p.to || (m.opDays.get(p.toDay) || {}).date);
       extend(p.d0, p.d1);
     }
+    for (const x of m.dsjs) {
+      const od = m.opDays.get(x.day);
+      if (od) {
+        extend(NX.dayNum(od.date), NX.dayNum(od.date));
+      }
+    }
     let f0 = Infinity;
     let f1 = -Infinity;
     for (const f of m.frames) {
@@ -989,6 +1102,42 @@
     // Calendar keys shared by journeys with the same conditions (interned while collecting).
     const cals = m.calList;
     J.cal = Int32Array.from(J.cal);
+
+    // Nordic profile: a journey without validityConditions or dayTypes runs on the OperatingDays of its
+    // DatedServiceJourneys. Journeys with the same days share a calendar.
+    if (m.dsjs.length) {
+      const bySj = new Map();
+      for (const x of m.dsjs) {
+        if (!bySj.has(x.sj)) {
+          bySj.set(x.sj, { run: new Set(), all: 0 });
+        }
+        const e = bySj.get(x.sj);
+        e.all++;
+        if (x.run) {
+          e.run.add(x.day);
+        }
+      }
+      const keys = new Map();
+      for (let i = 0; i < J.id.length; i++) {
+        const e = bySj.get(J.id[i]);
+        const old = cals[J.cal[i]];
+        if (!e || old.acs.length || old.dts.length) {
+          continue;
+        }
+        const ops = [...e.run].sort();
+        const key = 'dated|' + ops.join(' ');
+        let k = keys.get(key);
+        if (k === undefined) {
+          k = cals.length;
+          keys.set(key, k);
+          cals.push({ key, acs: [], dts: [], ops, n: 0 });
+        }
+        old.n--;
+        cals[k].n++;
+        cals[k].dated = (cals[k].dated || 0) + e.all;
+        J.cal[i] = k;
+      }
+    }
     for (const cal of cals) {
       const bm = new Uint8Array(len);
       if (cal.acs.length) {
@@ -1013,6 +1162,15 @@
           const l = daysOfDayType(id);
           for (let k = 0; k < len; k++) {
             bm[k] |= l[k];
+          }
+        }
+      } else if (cal.ops) {
+        cal.source = 'dated';
+        for (const id of cal.ops) {
+          const od = m.opDays.get(id);
+          const k = od ? NX.dayNum(od.date) - d0 : -1;
+          if (k >= 0 && k < len) {
+            bm[k] = 1;
           }
         }
       } else {
@@ -1345,14 +1503,14 @@
     });
     collect('info', 'Journeys that run on no day, so they do not appear on any date', (push) => {
       for (const cal of m.cals) {
-        if (!cal.days) {
-          push(cal.n + ' journeys with ' + (cal.acs.join(', ') || '(no validityConditions)') + (cal.dts.length ? ' / ' + cal.dts.join(', ') : ''));
+        if (!cal.days && cal.n > 0) {
+          push(cal.n + ' journeys with ' + (cal.ops ? 'only cancelled or replaced DatedServiceJourneys' : (cal.acs.join(', ') || '(no validityConditions)') + (cal.dts.length ? ' / ' + cal.dts.join(', ') : '')));
         }
       }
     });
     collect('info', 'Journeys without validityConditions or dayTypes; shown on every day of the frame', (push) => {
       for (const cal of m.cals) {
-        if (cal.source === 'none') {
+        if (cal.source === 'none' && cal.n > 0) {
           push(cal.n + ' journeys');
         }
       }
@@ -1388,8 +1546,9 @@
           }
         }
       });
-    } else if (m.psa.size) {
-      add('info', 'Quays are referenced but no stop places file is loaded. Add the CHB (EPIAP) export (NeTEx_DOVA_epiap_*.xml.gz) to resolve them.', [], 1);
+    } else if ([...m.psa.values()].some((a) => a.quay || (a.stopPlace && !m.stopPlaces.has(a.stopPlace)))) {
+      // Only when something is left unresolved: the French (SNCF) export assigns stop places from the same file.
+      add('info', 'Quays are referenced but no stop places file is loaded. Add the national stop places export to resolve them (for the Netherlands the CHB (EPIAP) export, NeTEx_DOVA_epiap_*.xml.gz; for Norway the NSR export).', [], 1);
     }
     if (m.clipped) {
       add('info', 'The calendar spans more than 1500 days; only the first 1500 are used.', [], 1);
